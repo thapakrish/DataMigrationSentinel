@@ -428,6 +428,73 @@ def restart_dms_task(
 
 
 # ---------------------------------------------------------------------------
+# S3 target inspection
+# ---------------------------------------------------------------------------
+
+
+def _s3_client(region: str):
+    return boto3.client("s3", region_name=region)
+
+
+@tool
+def check_s3_target(
+    region: str,
+    bucket: str,
+    prefix: str = "",
+    max_keys: int = 20,
+) -> str:
+    """Check the S3 target bucket for CDC Parquet output files.
+
+    Returns recent objects (sorted newest-first), total object count under the
+    prefix, and the timestamp of the most recent write. Use this to verify that
+    DMS is actually delivering data to S3.
+
+    Args:
+        region: AWS region.
+        bucket: S3 bucket name.
+        prefix: Optional key prefix to filter (e.g. a schema/table path).
+        max_keys: Max number of recent objects to return (default 20).
+    """
+    try:
+        client = _s3_client(region)
+
+        # Get recent objects (newest first)
+        paginator = client.get_paginator("list_objects_v2")
+        all_objects: list[dict] = []
+        for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+            for obj in page.get("Contents", []):
+                all_objects.append({
+                    "key": obj["Key"],
+                    "size_bytes": obj["Size"],
+                    "last_modified": obj["LastModified"],
+                })
+
+        all_objects.sort(key=lambda o: o["last_modified"], reverse=True)
+
+        total_count = len(all_objects)
+        total_size = sum(o["size_bytes"] for o in all_objects)
+        latest = all_objects[0] if all_objects else None
+
+        recent = all_objects[:max_keys]
+
+        return _as_json({
+            "status": "ok",
+            "bucket": bucket,
+            "prefix": prefix or "(root)",
+            "total_objects": total_count,
+            "total_size_bytes": total_size,
+            "latest_object": {
+                "key": latest["key"],
+                "size_bytes": latest["size_bytes"],
+                "last_modified": latest["last_modified"],
+            } if latest else None,
+            "recent_objects": recent,
+        })
+    except (ClientError, BotoCoreError) as exc:
+        return _as_json({"status": "error", "message": str(exc)})
+
+
+# ---------------------------------------------------------------------------
 # Raw helpers for orchestration loop (return dicts, not JSON strings)
 # ---------------------------------------------------------------------------
 

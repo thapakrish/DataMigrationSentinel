@@ -33,6 +33,7 @@ def _connect():
         dbname=os.getenv("DB_NAME", "sentinel"),
         user=os.getenv("DB_USERNAME", "sentinel_admin"),
         password=os.environ["DB_PASSWORD"],
+        sslmode="require",
     )
 
 

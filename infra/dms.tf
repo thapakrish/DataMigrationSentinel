@@ -116,6 +116,25 @@ resource "aws_dms_replication_task" "cdc" {
     ChangeProcessingTuning = {
       BatchApplyEnabled = false
     }
+    ErrorBehavior = {
+      DataErrorPolicy          = "LOG_ERROR"
+      DataTruncationErrorPolicy = "LOG_ERROR"
+      DataErrorEscalationPolicy = "SUSPEND_TABLE"
+      DataErrorEscalationCount  = 1
+      TableErrorPolicy         = "SUSPEND_TABLE"
+      TableErrorEscalationPolicy = "STOP_TASK"
+      TableErrorEscalationCount  = 1
+      ApplyErrorDeletePolicy   = "LOG_ERROR"
+      ApplyErrorInsertPolicy   = "LOG_ERROR"
+      ApplyErrorUpdatePolicy   = "LOG_ERROR"
+      ApplyErrorEscalationPolicy = "STOP_TASK"
+      ApplyErrorEscalationCount  = 1
+    }
+    ChangeProcessingDdlHandlingPolicy = {
+      HandleSourceTableDropped   = true
+      HandleSourceTableTruncated = true
+      HandleSourceTableAltered   = false
+    }
   })
 
   tags = {

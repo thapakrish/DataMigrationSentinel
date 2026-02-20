@@ -30,6 +30,7 @@ load_dotenv(_project_root / ".env")
 
 from dms_sentinel.config import Settings
 from dms_sentinel.tools import (
+    check_s3_target,
     get_dms_status,
     modify_dms_mapping,
     restart_dms_task,
@@ -142,6 +143,22 @@ def restart_pipeline() -> str:
     if parsed.get("status") == "ok":
         _remediation_attempts = 0
     return result
+
+
+@tool
+def check_s3_output(prefix: str = "") -> str:
+    """Check the S3 target bucket for CDC Parquet files. Shows recent objects,
+    total count, and last write timestamp. Use this to verify DMS is delivering
+    data to S3.
+
+    Args:
+        prefix: Optional key prefix to filter (e.g. a schema/table path).
+    """
+    return check_s3_target(
+        region=settings.aws_region,
+        bucket=settings.s3_target_bucket,
+        prefix=prefix,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -301,6 +318,8 @@ DMS Pipeline Tools (native):
 - get_pipeline_status — check DMS task state, stats, table statistics
 - update_table_mappings — modify DMS table mappings (stops task first)
 - restart_pipeline — safely restart the DMS replication task
+- check_s3_output — list recent Parquet files in the S3 target bucket, verify
+  data delivery, check file counts and last write timestamp
 
 Datadog Observability Tools (via MCP):
 - get_logs — search Datadog logs for DMS errors and anomalies
@@ -310,6 +329,8 @@ Datadog Observability Tools (via MCP):
 
 Guidelines:
 - Always check pipeline status before recommending actions.
+- When investigating delivery issues, check both DMS status and S3 output to
+  confirm data is actually landing in the target bucket.
 - Use Datadog MCP tools (get_logs, query_metrics, get_monitors) to gather
   observability data for diagnosis. Correlate DMS status with Datadog signals.
 - Prefer no action over risky changes when confidence is low.
@@ -328,6 +349,7 @@ strands_agent = Agent(
         get_pipeline_status,
         update_table_mappings,
         restart_pipeline,
+        check_s3_output,
     ],
 )
 

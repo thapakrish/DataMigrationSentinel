@@ -79,12 +79,24 @@ export default function DmsSentinelPage() {
             message: "What's the current pipeline status?",
           },
           {
+            title: "S3 Delivery Check",
+            message: "Are Parquet files landing in S3? Show me the latest files and when they were written.",
+          },
+          {
+            title: "Full Health Check",
+            message: "Run a full health check: check DMS task status, verify S3 delivery, and look for any anomalies in Datadog logs and metrics.",
+          },
+          {
+            title: "Replication Lag",
+            message: "What's the current CDC replication lag? Are source and target latencies within normal range?",
+          },
+          {
             title: "Check for Issues",
-            message: "Check logs and metrics for any anomalies.",
+            message: "Check Datadog logs and metrics for any DMS errors or anomalies in the last 15 minutes.",
           },
           {
             title: "Restart Task",
-            message: "Restart the DMS replication task.",
+            message: "Restart the DMS replication task safely using resume-processing.",
           },
         ]}
       >

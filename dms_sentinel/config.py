@@ -27,6 +27,7 @@ class Settings:
     datadog_logs_query: str
     datadog_logs_limit: int
     datadog_metrics_queries: tuple[str, ...]
+    s3_target_bucket: str
     dry_run: bool
 
     @classmethod
@@ -63,6 +64,7 @@ class Settings:
                 ).split(",")
                 if q.strip()
             ),
+            s3_target_bucket=os.getenv("S3_BUCKET_NAME", ""),
             dry_run=_as_bool(os.getenv("DRY_RUN"), default=True),
         )
 
