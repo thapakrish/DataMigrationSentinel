@@ -1,16 +1,11 @@
-output "aurora_endpoint" {
-  description = "Aurora cluster endpoint for connections"
-  value       = aws_rds_cluster.source.endpoint
+output "rds_endpoint" {
+  description = "RDS PostgreSQL endpoint for connections"
+  value       = aws_db_instance.source.address
 }
 
-output "aurora_reader_endpoint" {
-  description = "Aurora cluster reader endpoint"
-  value       = aws_rds_cluster.source.reader_endpoint
-}
-
-output "aurora_port" {
-  description = "Aurora port"
-  value       = aws_rds_cluster.source.port
+output "rds_port" {
+  description = "RDS PostgreSQL port"
+  value       = aws_db_instance.source.port
 }
 
 output "s3_bucket_name" {

@@ -1,5 +1,6 @@
-data "aws_availability_zones" "available" {
-  state = "available"
+locals {
+  # Hardcoded to avoid ec2:DescribeAvailabilityZones permission requirement
+  azs = ["${var.aws_region}a", "${var.aws_region}b"]
 }
 
 resource "aws_vpc" "main" {
@@ -23,7 +24,7 @@ resource "aws_internet_gateway" "main" {
 resource "aws_subnet" "private_a" {
   vpc_id            = aws_vpc.main.id
   cidr_block        = "10.0.1.0/24"
-  availability_zone = data.aws_availability_zones.available.names[0]
+  availability_zone = local.azs[0]
 
   tags = {
     Name = "${var.project_name}-private-a"
@@ -33,7 +34,7 @@ resource "aws_subnet" "private_a" {
 resource "aws_subnet" "private_b" {
   vpc_id            = aws_vpc.main.id
   cidr_block        = "10.0.2.0/24"
-  availability_zone = data.aws_availability_zones.available.names[1]
+  availability_zone = local.azs[1]
 
   tags = {
     Name = "${var.project_name}-private-b"
@@ -43,11 +44,22 @@ resource "aws_subnet" "private_b" {
 resource "aws_subnet" "public_a" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = "10.0.10.0/24"
-  availability_zone       = data.aws_availability_zones.available.names[0]
+  availability_zone       = local.azs[0]
   map_public_ip_on_launch = true
 
   tags = {
     Name = "${var.project_name}-public-a"
+  }
+}
+
+resource "aws_subnet" "public_b" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = "10.0.11.0/24"
+  availability_zone       = local.azs[1]
+  map_public_ip_on_launch = true
+
+  tags = {
+    Name = "${var.project_name}-public-b"
   }
 }
 
@@ -69,6 +81,11 @@ resource "aws_route_table_association" "public_a" {
   route_table_id = aws_route_table.public.id
 }
 
+resource "aws_route_table_association" "public_b" {
+  subnet_id      = aws_subnet.public_b.id
+  route_table_id = aws_route_table.public.id
+}
+
 resource "aws_db_subnet_group" "aurora" {
   name       = "${var.project_name}-aurora-subnets"
   subnet_ids = [aws_subnet.private_a.id, aws_subnet.private_b.id]
@@ -81,7 +98,7 @@ resource "aws_db_subnet_group" "aurora" {
 resource "aws_dms_replication_subnet_group" "dms" {
   replication_subnet_group_id          = "${var.project_name}-dms-subnets"
   replication_subnet_group_description = "DMS subnet group for ${var.project_name}"
-  subnet_ids                           = [aws_subnet.private_a.id, aws_subnet.private_b.id]
+  subnet_ids                           = [aws_subnet.public_a.id, aws_subnet.public_b.id]
 
   tags = {
     Name = "${var.project_name}-dms-subnets"
@@ -134,6 +151,11 @@ resource "aws_vpc_endpoint" "s3" {
 
 resource "aws_vpc_endpoint_route_table_association" "private_s3" {
   route_table_id  = aws_vpc.main.default_route_table_id
+  vpc_endpoint_id = aws_vpc_endpoint.s3.id
+}
+
+resource "aws_vpc_endpoint_route_table_association" "public_s3" {
+  route_table_id  = aws_route_table.public.id
   vpc_endpoint_id = aws_vpc_endpoint.s3.id
 }
 

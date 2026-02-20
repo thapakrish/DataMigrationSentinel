@@ -1,10 +1,10 @@
 resource "aws_dms_replication_instance" "main" {
   replication_instance_id     = "${var.project_name}-replication"
-  replication_instance_class  = "dms.t3.medium"
-  allocated_storage           = 50
+  replication_instance_class  = "dms.t3.small"
+  allocated_storage           = 20
   vpc_security_group_ids      = [aws_security_group.dms.id]
   replication_subnet_group_id = aws_dms_replication_subnet_group.dms.id
-  publicly_accessible         = false
+  publicly_accessible         = true
   multi_az                    = false
 
   tags = {
@@ -20,11 +20,11 @@ resource "aws_dms_replication_instance" "main" {
 }
 
 resource "aws_dms_endpoint" "source" {
-  endpoint_id   = "${var.project_name}-aurora-source"
+  endpoint_id   = "${var.project_name}-pg-source"
   endpoint_type = "source"
-  engine_name   = "aurora-postgresql"
+  engine_name   = "postgres"
 
-  server_name   = aws_rds_cluster.source.endpoint
+  server_name   = aws_db_instance.source.address
   port          = 5432
   database_name = var.db_name
   username      = var.db_username
@@ -32,7 +32,7 @@ resource "aws_dms_endpoint" "source" {
   ssl_mode      = "none"
 
   tags = {
-    Name = "${var.project_name}-aurora-source"
+    Name = "${var.project_name}-pg-source"
   }
 }
 
@@ -63,7 +63,7 @@ resource "aws_dms_replication_task" "cdc" {
   source_endpoint_arn      = aws_dms_endpoint.source.endpoint_arn
   target_endpoint_arn      = aws_dms_endpoint.target.endpoint_arn
   migration_type           = "full-load-and-cdc"
-  start_replication_task   = false # Explicit: start manually after seeding for demo control
+  start_replication_task   = false
 
   table_mappings = jsonencode({
     rules = [
