@@ -1,6 +1,11 @@
 @import "tailwindcss";
 
-:root {
+/* =========================================================================
+   Dark theme (default)
+   ========================================================================= */
+
+:root,
+[data-theme="dark"] {
   --bg-deep: #060a14;
   --bg-surface: #0c1222;
   --bg-card: #111827;
@@ -15,13 +20,46 @@
   --blue-accent: #3b82f6;
   --font-display: "Chakra Petch", sans-serif;
   --font-mono: "IBM Plex Mono", monospace;
+
+  /* Grid pattern */
+  --grid-line: rgba(30, 41, 59, 0.3);
+
+  /* Theme toggle icon */
+  --toggle-icon-color: var(--text-muted);
 }
+
+/* =========================================================================
+   Light theme
+   ========================================================================= */
+
+[data-theme="light"] {
+  --bg-deep: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-card: #ffffff;
+  --border-subtle: #e2e8f0;
+  --border-accent: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --green-glow: #16a34a;
+  --amber-glow: #d97706;
+  --red-glow: #dc2626;
+  --blue-accent: #2563eb;
+
+  --grid-line: rgba(226, 232, 240, 0.6);
+  --toggle-icon-color: var(--amber-glow);
+}
+
+/* =========================================================================
+   Base styles
+   ========================================================================= */
 
 body {
   background: var(--bg-deep);
   color: var(--text-primary);
   font-family: var(--font-display);
   min-height: 100vh;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 body,
@@ -31,11 +69,8 @@ html {
 
 /* Grid background pattern */
 .grid-bg {
-  background-image: linear-gradient(
-      rgba(30, 41, 59, 0.3) 1px,
-      transparent 1px
-    ),
-    linear-gradient(90deg, rgba(30, 41, 59, 0.3) 1px, transparent 1px);
+  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 
@@ -80,12 +115,55 @@ html {
   pointer-events: none;
 }
 
+/* Light theme: softer scanline */
+[data-theme="light"] .scanline::after {
+  background: linear-gradient(
+    transparent 0%,
+    rgba(37, 99, 235, 0.02) 50%,
+    transparent 100%
+  );
+}
+
+/* Cards transition */
+[data-theme="light"] .rounded-xl,
+[data-theme="light"] .rounded-lg {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+/* Data flow animation */
+@keyframes flow-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes data-particle {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
 /* =========================================================================
-   CopilotKit sidebar — full dark ops theme override
+   CopilotKit sidebar — dark ops theme override
    ========================================================================= */
 
 .copilotKitSidebar {
-  /* Core palette — deep navy backgrounds matching dashboard */
+  /* Core palette — adapts to current theme */
   --copilot-kit-primary-color: var(--blue-accent);
   --copilot-kit-contrast-color: #ffffff;
   --copilot-kit-background-color: var(--bg-deep);
@@ -100,22 +178,34 @@ html {
   --copilot-kit-error-border: rgba(239, 68, 68, 0.3);
   --copilot-kit-error-text: #fca5a5;
 
-  /* Shadows with blue tint */
+  /* Shadows */
   --copilot-kit-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
   --copilot-kit-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5), 0 0 1px rgba(59, 130, 246, 0.1);
   --copilot-kit-shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.6), 0 0 2px rgba(59, 130, 246, 0.15);
 
-  /* Use our fonts */
   font-family: var(--font-mono) !important;
 }
 
-/* Sidebar window — left border accent line */
+/* Light theme: softer shadows */
+[data-theme="light"] .copilotKitSidebar {
+  --copilot-kit-contrast-color: #ffffff;
+  --copilot-kit-error-text: #dc2626;
+  --copilot-kit-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --copilot-kit-shadow-md: 0 4px 6px rgba(0, 0, 0, 0.07);
+  --copilot-kit-shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.1);
+}
+
+/* Sidebar window */
 .copilotKitSidebar .copilotKitWindow {
   border-left: 1px solid var(--border-subtle);
   box-shadow: -4px 0 24px rgba(0, 0, 0, 0.5);
 }
 
-/* Header — ops terminal style */
+[data-theme="light"] .copilotKitSidebar .copilotKitWindow {
+  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.08);
+}
+
+/* Header */
 .copilotKitSidebar .copilotKitHeader {
   background-color: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
@@ -128,7 +218,7 @@ html {
   position: relative;
 }
 
-/* Subtle blue glow line under header */
+/* Subtle glow line under header */
 .copilotKitSidebar .copilotKitHeader::after {
   content: "";
   position: absolute;
@@ -143,6 +233,10 @@ html {
     transparent 100%
   );
   opacity: 0.4;
+}
+
+[data-theme="light"] .copilotKitSidebar .copilotKitHeader::after {
+  opacity: 0.25;
 }
 
 /* Close button */
@@ -171,7 +265,7 @@ html {
   border: none;
 }
 
-/* User messages — blue accent pill */
+/* User messages */
 .copilotKitSidebar .copilotKitMessage.copilotKitUserMessage {
   background: var(--blue-accent);
   color: #ffffff;
@@ -189,7 +283,7 @@ html {
   line-height: 1.6;
 }
 
-/* Inline code in assistant messages */
+/* Inline code */
 .copilotKitSidebar .copilotKitMessage.copilotKitAssistantMessage code {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
@@ -199,7 +293,7 @@ html {
   color: var(--blue-accent);
 }
 
-/* Code blocks in assistant messages */
+/* Code blocks */
 .copilotKitSidebar .copilotKitMessage.copilotKitAssistantMessage pre {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
@@ -207,7 +301,7 @@ html {
   padding: 10px 12px;
 }
 
-/* Activity dots — use blue accent */
+/* Activity dots */
 .copilotKitSidebar .copilotKitActivityDot {
   background-color: var(--blue-accent);
 }
@@ -261,7 +355,7 @@ html {
   color: var(--border-accent);
 }
 
-/* Suggestion chips — tactical style */
+/* Suggestion chips */
 .copilotKitSidebar .copilotKitMessages footer .suggestions .suggestion {
   border: 1px solid var(--border-accent);
   background: var(--bg-surface);
@@ -293,7 +387,7 @@ html {
   font-size: 0.6rem;
 }
 
-/* Message control buttons (copy, etc.) */
+/* Message control buttons */
 .copilotKitSidebar .copilotKitMessageControlButton {
   color: var(--text-muted);
 }
@@ -302,7 +396,7 @@ html {
   color: var(--blue-accent);
 }
 
-/* Powered by — subtle */
+/* Powered by */
 .copilotKitSidebar .poweredBy {
   background: var(--bg-deep) !important;
   color: var(--text-muted) !important;
@@ -311,7 +405,7 @@ html {
   opacity: 0.5;
 }
 
-/* Markdown link styling */
+/* Markdown styling */
 .copilotKitSidebar .copilotKitMessage a {
   color: var(--blue-accent);
   text-decoration: underline;
@@ -322,13 +416,11 @@ html {
   color: #60a5fa;
 }
 
-/* Markdown strong text */
 .copilotKitSidebar .copilotKitMessage strong {
   color: var(--text-primary);
   font-weight: 600;
 }
 
-/* Markdown list styling */
 .copilotKitSidebar .copilotKitMessage ul,
 .copilotKitSidebar .copilotKitMessage ol {
   padding-left: 1.2em;
@@ -339,7 +431,7 @@ html {
   margin-bottom: 0.2em;
 }
 
-/* Custom scrollbar for input textarea */
+/* Input scrollbar */
 .copilotKitSidebar .copilotKitInput textarea::-webkit-scrollbar {
   width: 4px;
 }

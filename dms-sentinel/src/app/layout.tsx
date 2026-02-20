@@ -16,7 +16,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="dark" data-theme="dark">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
@@ -30,7 +30,7 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased">
-        <CopilotKit runtimeUrl="/api/copilotkit" agent="strands_agent">
+        <CopilotKit runtimeUrl="/api/copilotkit" agent="strands_agent" showDevConsole={false}>
           {children}
         </CopilotKit>
       </body>

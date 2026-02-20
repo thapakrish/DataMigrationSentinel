@@ -6,7 +6,7 @@ import {
   useCoAgent,
 } from "@copilotkit/react-core";
 import { CopilotSidebar } from "@copilotkit/react-ui";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { DefaultToolComponent } from "@/components/default-tool-ui";
 
 // ---------------------------------------------------------------------------
@@ -180,6 +180,10 @@ export default function DmsSentinelPage() {
         }}
         suggestions={[
           {
+            title: "Pipeline Status",
+            message: "What's the current pipeline status?",
+          },
+          {
             title: "Full Health Check",
             message: "Run a full health check: get DMS task status, verify S3 delivery, check replication instance health, compare source vs target row counts, and scan Datadog logs and metrics for anomalies. Give me a single summary with any issues found.",
           },
@@ -230,6 +234,7 @@ function Dashboard({ state: rawState }: { state: SentinelState }) {
     recentActions: [],
   };
   const [now, setNow] = useState<string>("");
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
 
   useEffect(() => {
     const update = () =>
@@ -246,12 +251,30 @@ function Dashboard({ state: rawState }: { state: SentinelState }) {
     return () => clearInterval(id);
   }, []);
 
+  const toggleTheme = useCallback(() => {
+    const next = theme === "dark" ? "light" : "dark";
+    setTheme(next);
+    document.documentElement.setAttribute("data-theme", next);
+    // Keep CopilotKit's dark class in sync
+    if (next === "dark") {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
+  }, [theme]);
+
   return (
     <div className="min-h-screen p-6 lg:p-10">
       {/* Header */}
       <header className="flex items-center justify-between mb-10">
         <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-lg bg-[var(--bg-card)] border border-[var(--border-subtle)] flex items-center justify-center">
+          <div
+            className="w-10 h-10 rounded-lg border flex items-center justify-center"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
             <svg
               width="20"
               height="20"
@@ -284,15 +307,50 @@ function Dashboard({ state: rawState }: { state: SentinelState }) {
           </div>
         </div>
 
-        <div
-          className="flex items-center gap-3 text-sm"
-          style={{
-            color: "var(--text-secondary)",
-            fontFamily: "var(--font-mono)",
-          }}
-        >
-          <span className="opacity-60">UTC</span>
-          <span className="tabular-nums">{now}</span>
+        <div className="flex items-center gap-4">
+          {/* Theme toggle */}
+          <button
+            onClick={toggleTheme}
+            className="w-9 h-9 rounded-lg border flex items-center justify-center transition-colors"
+            style={{
+              backgroundColor: "var(--bg-card)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--toggle-icon-color)",
+            }}
+            title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+          >
+            {theme === "dark" ? (
+              /* Sun icon */
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="5" />
+                <line x1="12" y1="1" x2="12" y2="3" />
+                <line x1="12" y1="21" x2="12" y2="23" />
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                <line x1="1" y1="12" x2="3" y2="12" />
+                <line x1="21" y1="12" x2="23" y2="12" />
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+              </svg>
+            ) : (
+              /* Moon icon */
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            )}
+          </button>
+
+          {/* Clock */}
+          <div
+            className="flex items-center gap-3 text-sm"
+            style={{
+              color: "var(--text-secondary)",
+              fontFamily: "var(--font-mono)",
+            }}
+          >
+            <span className="opacity-60">UTC</span>
+            <span className="tabular-nums">{now}</span>
+          </div>
         </div>
       </header>
 
@@ -303,17 +361,8 @@ function Dashboard({ state: rawState }: { state: SentinelState }) {
         <ActionsCard actions={state.recentActions} />
       </div>
 
-      {/* Footer */}
-      <footer
-        className="mt-10 pt-6 border-t text-xs text-center"
-        style={{
-          borderColor: "var(--border-subtle)",
-          color: "var(--text-muted)",
-          fontFamily: "var(--font-mono)",
-        }}
-      >
-        Aurora PostgreSQL &rarr; DMS (CDC) &rarr; S3 Parquet
-      </footer>
+      {/* Pipeline Flow Diagram */}
+      <PipelineFlowDiagram status={state.pipelineStatus} />
     </div>
   );
 }
@@ -568,6 +617,168 @@ function ActionsCard({ actions }: { actions: ActionRecord[] }) {
         >
           No actions taken yet.
         </p>
+      )}
+    </div>
+  );
+}
+
+// ===========================================================================
+// Pipeline Flow Diagram
+// ===========================================================================
+
+function PipelineFlowDiagram({
+  status,
+}: {
+  status: SentinelState["pipelineStatus"];
+}) {
+  const isHealthy = status === "healthy";
+  const isFailed = status === "failed";
+  const flowColor = isHealthy
+    ? "var(--green-glow)"
+    : isFailed
+      ? "var(--red-glow)"
+      : "var(--blue-accent)";
+
+  return (
+    <div
+      className="mt-10 pt-6 border-t"
+      style={{ borderColor: "var(--border-subtle)" }}
+    >
+      <div className="flex items-center justify-center gap-0">
+        {/* Aurora PostgreSQL */}
+        <FlowNode
+          label="Aurora PostgreSQL"
+          sublabel="Source"
+          icon={
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <ellipse cx="12" cy="5" rx="9" ry="3" />
+              <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+              <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+            </svg>
+          }
+          color="var(--blue-accent)"
+        />
+
+        {/* Arrow 1 */}
+        <FlowArrow color={flowColor} active={isHealthy} />
+
+        {/* DMS CDC */}
+        <FlowNode
+          label="DMS"
+          sublabel="CDC Replication"
+          icon={
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="16 3 21 3 21 8" />
+              <line x1="4" y1="20" x2="21" y2="3" />
+              <polyline points="21 16 21 21 16 21" />
+              <line x1="15" y1="15" x2="21" y2="21" />
+              <line x1="4" y1="4" x2="9" y2="9" />
+            </svg>
+          }
+          color={flowColor}
+          pulse={isHealthy}
+        />
+
+        {/* Arrow 2 */}
+        <FlowArrow color={flowColor} active={isHealthy} delay />
+
+        {/* S3 Parquet */}
+        <FlowNode
+          label="S3 Parquet"
+          sublabel="Target"
+          icon={
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+            </svg>
+          }
+          color="var(--green-glow)"
+        />
+      </div>
+    </div>
+  );
+}
+
+function FlowNode({
+  label,
+  sublabel,
+  icon,
+  color,
+  pulse = false,
+}: {
+  label: string;
+  sublabel: string;
+  icon: React.ReactNode;
+  color: string;
+  pulse?: boolean;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-1.5 min-w-[100px]">
+      <div
+        className="w-11 h-11 rounded-lg border flex items-center justify-center"
+        style={{
+          borderColor: color,
+          color: color,
+          backgroundColor: "var(--bg-card)",
+          boxShadow: pulse ? `0 0 12px ${color}40` : "none",
+          transition: "box-shadow 0.3s ease",
+        }}
+      >
+        {icon}
+      </div>
+      <span
+        className="text-[11px] font-semibold"
+        style={{ color: "var(--text-primary)", fontFamily: "var(--font-display)" }}
+      >
+        {label}
+      </span>
+      <span
+        className="text-[10px] uppercase tracking-wider"
+        style={{ color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}
+      >
+        {sublabel}
+      </span>
+    </div>
+  );
+}
+
+function FlowArrow({
+  color,
+  active,
+  delay = false,
+}: {
+  color: string;
+  active: boolean;
+  delay?: boolean;
+}) {
+  return (
+    <div className="flex items-center mx-2 relative" style={{ width: "60px", height: "20px" }}>
+      {/* Static line */}
+      <div
+        className="absolute top-1/2 left-0 right-0 h-px -translate-y-1/2"
+        style={{ backgroundColor: "var(--border-accent)" }}
+      />
+      {/* Arrowhead */}
+      <svg
+        className="absolute right-0 -translate-y-1/2 top-1/2"
+        width="8"
+        height="8"
+        viewBox="0 0 8 8"
+        fill="none"
+      >
+        <path d="M1 1L7 4L1 7" stroke={active ? color : "var(--border-accent)"} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      {/* Animated dot */}
+      {active && (
+        <div
+          className="absolute top-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full"
+          style={{
+            backgroundColor: color,
+            boxShadow: `0 0 6px ${color}`,
+            animation: `data-particle 2s ease-in-out infinite`,
+            animationDelay: delay ? "1s" : "0s",
+            left: 0,
+          }}
+        />
       )}
     </div>
   );

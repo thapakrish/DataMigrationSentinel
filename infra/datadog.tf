@@ -6,7 +6,6 @@ resource "datadog_integration_aws" "main" {
   account_id = data.aws_caller_identity.current.account_id
   role_name  = "${var.project_name}-datadog-integration"
 
-  filter_tags = ["project:${var.project_name}"]
   account_specific_namespace_rules = {
     dms = true
     s3  = true
