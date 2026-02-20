@@ -80,8 +80,272 @@ html {
   pointer-events: none;
 }
 
-/* CopilotKit sidebar overrides for dark theme */
+/* =========================================================================
+   CopilotKit sidebar — full dark ops theme override
+   ========================================================================= */
+
 .copilotKitSidebar {
-  --copilot-kit-background-color: var(--bg-surface) !important;
-  --copilot-kit-secondary-color: var(--bg-card) !important;
+  /* Core palette — deep navy backgrounds matching dashboard */
+  --copilot-kit-primary-color: var(--blue-accent);
+  --copilot-kit-contrast-color: #ffffff;
+  --copilot-kit-background-color: var(--bg-deep);
+  --copilot-kit-input-background-color: var(--bg-surface);
+  --copilot-kit-secondary-color: var(--bg-card);
+  --copilot-kit-secondary-contrast-color: var(--text-primary);
+  --copilot-kit-separator-color: var(--border-subtle);
+  --copilot-kit-muted-color: var(--border-accent);
+
+  /* Error state */
+  --copilot-kit-error-background: rgba(239, 68, 68, 0.1);
+  --copilot-kit-error-border: rgba(239, 68, 68, 0.3);
+  --copilot-kit-error-text: #fca5a5;
+
+  /* Shadows with blue tint */
+  --copilot-kit-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --copilot-kit-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.5), 0 0 1px rgba(59, 130, 246, 0.1);
+  --copilot-kit-shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.6), 0 0 2px rgba(59, 130, 246, 0.15);
+
+  /* Use our fonts */
+  font-family: var(--font-mono) !important;
+}
+
+/* Sidebar window — left border accent line */
+.copilotKitSidebar .copilotKitWindow {
+  border-left: 1px solid var(--border-subtle);
+  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.5);
+}
+
+/* Header — ops terminal style */
+.copilotKitSidebar .copilotKitHeader {
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  color: var(--blue-accent);
+  position: relative;
+}
+
+/* Subtle blue glow line under header */
+.copilotKitSidebar .copilotKitHeader::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--blue-accent) 50%,
+    transparent 100%
+  );
+  opacity: 0.4;
+}
+
+/* Close button */
+.copilotKitSidebar .copilotKitHeader > button {
+  color: var(--text-muted);
+}
+
+.copilotKitSidebar .copilotKitHeader > button:hover {
+  color: var(--text-secondary);
+  background-color: rgba(59, 130, 246, 0.1);
+}
+
+/* Messages area */
+.copilotKitSidebar .copilotKitMessages {
+  background-color: var(--bg-deep);
+}
+
+/* Scrollbar */
+.copilotKitSidebar .copilotKitMessages::-webkit-scrollbar {
+  width: 5px;
+}
+
+.copilotKitSidebar .copilotKitMessages::-webkit-scrollbar-thumb {
+  background-color: var(--border-accent);
+  border-radius: 10rem;
+  border: none;
+}
+
+/* User messages — blue accent pill */
+.copilotKitSidebar .copilotKitMessage.copilotKitUserMessage {
+  background: var(--blue-accent);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  border-radius: 12px 12px 2px 12px;
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.2);
+}
+
+/* Assistant messages */
+.copilotKitSidebar .copilotKitMessage.copilotKitAssistantMessage {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+/* Inline code in assistant messages */
+.copilotKitSidebar .copilotKitMessage.copilotKitAssistantMessage code {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.8rem;
+  color: var(--blue-accent);
+}
+
+/* Code blocks in assistant messages */
+.copilotKitSidebar .copilotKitMessage.copilotKitAssistantMessage pre {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+/* Activity dots — use blue accent */
+.copilotKitSidebar .copilotKitActivityDot {
+  background-color: var(--blue-accent);
+}
+
+/* Spinner */
+.copilotKitSidebar .copilotKitSpinner {
+  border-color: var(--border-subtle);
+  border-top-color: var(--blue-accent);
+}
+
+/* Input area */
+.copilotKitSidebar .copilotKitInputContainer {
+  background: var(--bg-deep);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.copilotKitSidebar .copilotKitInput {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  transition: border-color 0.2s ease;
+}
+
+.copilotKitSidebar .copilotKitInput:focus-within {
+  border-color: var(--blue-accent);
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.2);
+}
+
+.copilotKitSidebar .copilotKitInput > textarea {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--text-primary);
+}
+
+.copilotKitSidebar .copilotKitInput > textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+/* Send button */
+.copilotKitSidebar .copilotKitInputControlButton:not([disabled]) {
+  color: var(--blue-accent);
+}
+
+.copilotKitSidebar .copilotKitInputControlButton:not([disabled]):hover {
+  color: #60a5fa;
+  transform: scale(1.1);
+}
+
+.copilotKitSidebar .copilotKitInputControlButton[disabled] {
+  color: var(--border-accent);
+}
+
+/* Suggestion chips — tactical style */
+.copilotKitSidebar .copilotKitMessages footer .suggestions .suggestion {
+  border: 1px solid var(--border-accent);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.02em;
+  border-radius: 6px;
+  padding: 6px 10px;
+  transition: all 0.15s ease;
+}
+
+.copilotKitSidebar .copilotKitMessages footer .suggestions button:not(:disabled):hover {
+  transform: none;
+}
+
+.copilotKitSidebar .copilotKitMessages footer .suggestions .suggestion:hover {
+  border-color: var(--blue-accent);
+  color: var(--text-primary);
+  background: rgba(59, 130, 246, 0.08);
+  box-shadow: 0 0 8px rgba(59, 130, 246, 0.1);
+}
+
+.copilotKitSidebar .copilotKitMessages footer h6 {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 0.6rem;
+}
+
+/* Message control buttons (copy, etc.) */
+.copilotKitSidebar .copilotKitMessageControlButton {
+  color: var(--text-muted);
+}
+
+.copilotKitSidebar .copilotKitMessageControlButton:hover {
+  color: var(--blue-accent);
+}
+
+/* Powered by — subtle */
+.copilotKitSidebar .poweredBy {
+  background: var(--bg-deep) !important;
+  color: var(--text-muted) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 10px !important;
+  opacity: 0.5;
+}
+
+/* Markdown link styling */
+.copilotKitSidebar .copilotKitMessage a {
+  color: var(--blue-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.copilotKitSidebar .copilotKitMessage a:hover {
+  color: #60a5fa;
+}
+
+/* Markdown strong text */
+.copilotKitSidebar .copilotKitMessage strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Markdown list styling */
+.copilotKitSidebar .copilotKitMessage ul,
+.copilotKitSidebar .copilotKitMessage ol {
+  padding-left: 1.2em;
+  margin: 0.4em 0;
+}
+
+.copilotKitSidebar .copilotKitMessage li {
+  margin-bottom: 0.2em;
+}
+
+/* Custom scrollbar for input textarea */
+.copilotKitSidebar .copilotKitInput textarea::-webkit-scrollbar {
+  width: 4px;
+}
+
+.copilotKitSidebar .copilotKitInput textarea::-webkit-scrollbar-thumb {
+  background-color: var(--border-accent);
+  border-radius: 10rem;
+  border: none;
 }

@@ -35,6 +35,73 @@ interface SentinelState {
 }
 
 // ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function safeParse(result: unknown): Record<string, unknown> | null {
+  if (!result) return null;
+  try {
+    return typeof result === "string" ? JSON.parse(result) : (result as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
+/** Shared card shell used by all in-chat tool cards. */
+function ToolCard({
+  label,
+  accentColor = "var(--blue-accent)",
+  isRunning,
+  children,
+}: {
+  label: string;
+  accentColor?: string;
+  isRunning: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className="rounded-lg my-3 max-w-sm w-full overflow-hidden"
+      style={{
+        backgroundColor: "var(--bg-card)",
+        border: `1px solid ${isRunning ? accentColor : "var(--border-subtle)"}`,
+        fontFamily: "var(--font-mono)",
+        transition: "border-color 0.3s ease",
+      }}
+    >
+      {/* Header bar */}
+      <div
+        className="flex items-center gap-2 px-3 py-2"
+        style={{
+          backgroundColor: "var(--bg-surface)",
+          borderBottom: "1px solid var(--border-subtle)",
+        }}
+      >
+        {isRunning ? (
+          <div
+            className="w-2 h-2 rounded-full animate-pulse"
+            style={{ backgroundColor: accentColor }}
+          />
+        ) : (
+          <div
+            className="w-2 h-2 rounded-full"
+            style={{ backgroundColor: accentColor }}
+          />
+        )}
+        <span
+          className="text-[10px] font-semibold tracking-widest uppercase"
+          style={{ color: "var(--text-secondary)" }}
+        >
+          {label}
+        </span>
+      </div>
+      {/* Body */}
+      <div className="px-3 py-2.5">{children}</div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
 
@@ -49,14 +116,51 @@ export default function DmsSentinelPage() {
     },
   });
 
-  // Generative UI: render a status card when get_pipeline_status is called
+  // -- Generative UI: rich cards rendered in chat for each tool call ----------
+
   useRenderToolCall({
     name: "get_pipeline_status",
     parameters: [],
     render: (props) => <PipelineStatusToolCard status={props.status} result={props.result} />,
   });
 
-  // Default tool rendering for all other tools
+  useRenderToolCall({
+    name: "compare_pipeline_data",
+    parameters: [],
+    render: (props) => <CompareToolCard status={props.status} result={props.result} />,
+  });
+
+  useRenderToolCall({
+    name: "check_instance_health",
+    parameters: [],
+    render: (props) => <InstanceHealthToolCard status={props.status} result={props.result} />,
+  });
+
+  useRenderToolCall({
+    name: "preview_parquet",
+    parameters: [],
+    render: (props) => <ParquetPreviewToolCard status={props.status} result={props.result} />,
+  });
+
+  useRenderToolCall({
+    name: "check_s3_output",
+    parameters: [],
+    render: (props) => <S3OutputToolCard status={props.status} result={props.result} />,
+  });
+
+  useRenderToolCall({
+    name: "manage_monitor",
+    parameters: [],
+    render: (props) => <MonitorToolCard status={props.status} result={props.result} />,
+  });
+
+  useRenderToolCall({
+    name: "restart_pipeline",
+    parameters: [],
+    render: (props) => <RestartToolCard status={props.status} result={props.result} />,
+  });
+
+  // Default fallback for any tool without a dedicated card
   useDefaultTool({
     render: (props) => (
       <DefaultToolComponent themeColor="#3b82f6" {...props} />
@@ -71,7 +175,8 @@ export default function DmsSentinelPage() {
         labels={{
           title: "DMS Sentinel",
           initial:
-            "I'm DMS Sentinel, your AI reliability engineer for DMS CDC pipelines. Ask me to check pipeline status, investigate issues, or perform remediation.",
+            "DMS Sentinel online. I monitor your Aurora PostgreSQL \u2192 DMS \u2192 S3 pipeline. Ask me to run diagnostics, compare source vs target data, preview Parquet files, or set up Datadog alerts.",
+          placeholder: "Describe the issue or ask for a check...",
         }}
         suggestions={[
           {
@@ -92,7 +197,7 @@ export default function DmsSentinelPage() {
           },
           {
             title: "Set Up Lag Alert",
-            message: "Create a Datadog monitor that alerts when CDC replication lag exceeds 5 minutes (warning at 3 minutes). Name it 'DMS Sentinel — CDC Lag Alert' and include a message recommending the operator check DMS task status.",
+            message: "Create a Datadog monitor that alerts when CDC replication lag exceeds 5 minutes (warning at 3 minutes). Name it 'DMS Sentinel \u2014 CDC Lag Alert' and include a message recommending the operator check DMS task status.",
           },
           {
             title: "Restart & Verify",
@@ -100,7 +205,7 @@ export default function DmsSentinelPage() {
           },
           {
             title: "Instance Capacity Check",
-            message: "Check the DMS replication instance health — status, instance class, allocated storage, free storage, and engine version. Are there any recent events or warnings? Is the instance at risk of running out of storage?",
+            message: "Check the DMS replication instance health \u2014 status, instance class, allocated storage, free storage, and engine version. Are there any recent events or warnings? Is the instance at risk of running out of storage?",
           },
           {
             title: "Show Me the Data",
@@ -114,9 +219,9 @@ export default function DmsSentinelPage() {
   );
 }
 
-// ---------------------------------------------------------------------------
+// ===========================================================================
 // Dashboard
-// ---------------------------------------------------------------------------
+// ===========================================================================
 
 function Dashboard({ state: rawState }: { state: SentinelState }) {
   const state: SentinelState = rawState ?? {
@@ -213,9 +318,9 @@ function Dashboard({ state: rawState }: { state: SentinelState }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Pipeline Status Card
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// Dashboard Cards
+// ===========================================================================
 
 const STATUS_CONFIG = {
   healthy: {
@@ -236,7 +341,7 @@ const STATUS_CONFIG = {
   unknown: {
     color: "var(--text-muted)",
     label: "UNKNOWN",
-    description: 'Ask the agent to check status.',
+    description: "Ask the agent to check status.",
   },
 } as const;
 
@@ -287,10 +392,6 @@ function PipelineStatusCard({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Diagnosis Card
-// ---------------------------------------------------------------------------
-
 const SEVERITY_COLOR = {
   low: "var(--green-glow)",
   medium: "var(--amber-glow)",
@@ -326,17 +427,17 @@ function DiagnosisCard({ diagnosis }: { diagnosis: Diagnosis | null }) {
           </p>
 
           <div className="flex flex-wrap gap-3">
-            <Badge
+            <DashBadge
               label="Severity"
               value={diagnosis.severity.toUpperCase()}
               color={SEVERITY_COLOR[diagnosis.severity]}
             />
-            <Badge
+            <DashBadge
               label="Confidence"
               value={`${Math.round(diagnosis.confidence * 100)}%`}
               color="var(--blue-accent)"
             />
-            <Badge
+            <DashBadge
               label="Action"
               value={diagnosis.action.replace(/_/g, " ")}
               color="var(--text-secondary)"
@@ -368,7 +469,7 @@ function DiagnosisCard({ diagnosis }: { diagnosis: Diagnosis | null }) {
   );
 }
 
-function Badge({
+function DashBadge({
   label,
   value,
   color,
@@ -394,10 +495,6 @@ function Badge({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Recent Actions Card
-// ---------------------------------------------------------------------------
 
 function ActionsCard({ actions }: { actions: ActionRecord[] }) {
   const items = actions ?? [];
@@ -476,9 +573,11 @@ function ActionsCard({ actions }: { actions: ActionRecord[] }) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Generative UI: Status card shown in chat when get_pipeline_status runs
-// ---------------------------------------------------------------------------
+// ===========================================================================
+// Generative UI — In-Chat Tool Cards
+// ===========================================================================
+
+// -- Pipeline Status ----------------------------------------------------------
 
 function PipelineStatusToolCard({
   status,
@@ -488,17 +587,10 @@ function PipelineStatusToolCard({
   result: unknown;
 }) {
   const isComplete = status === "complete";
-  let taskStatus = "unknown";
-
-  if (isComplete && result) {
-    try {
-      const parsed =
-        typeof result === "string" ? JSON.parse(result) : result;
-      taskStatus = parsed?.task?.status ?? "unknown";
-    } catch {
-      // ignore parse errors
-    }
-  }
+  const parsed = isComplete ? safeParse(result) : null;
+  const task = (parsed?.task ?? {}) as Record<string, unknown>;
+  const taskStatus = (task.status as string) ?? "unknown";
+  const stats = (task.replication_task_stats ?? {}) as Record<string, unknown>;
 
   const statusColor =
     taskStatus === "running"
@@ -508,32 +600,527 @@ function PipelineStatusToolCard({
         : "var(--amber-glow)";
 
   return (
-    <div
-      className="rounded-lg border p-4 my-2 max-w-sm"
-      style={{
-        backgroundColor: "var(--bg-card)",
-        borderColor: "var(--border-subtle)",
-        fontFamily: "var(--font-mono)",
-      }}
+    <ToolCard
+      label={isComplete ? "Pipeline Status" : "Checking pipeline..."}
+      accentColor={isComplete ? statusColor : "var(--blue-accent)"}
+      isRunning={!isComplete}
     >
-      <div className="flex items-center gap-2 mb-2">
-        {isComplete ? (
-          <div
-            className="w-2 h-2 rounded-full"
-            style={{ backgroundColor: statusColor }}
-          />
-        ) : (
-          <div className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
-        )}
-        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--text-secondary)" }}>
-          {isComplete ? "Pipeline Status" : "Checking pipeline..."}
-        </span>
-      </div>
-      {isComplete && (
-        <p className="text-lg font-bold" style={{ color: statusColor }}>
-          {taskStatus.toUpperCase()}
-        </p>
+      {!isComplete ? (
+        <div className="flex items-center gap-2">
+          <div className="w-3 h-3 rounded-full animate-pulse" style={{ backgroundColor: "var(--blue-accent)" }} />
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>Querying DMS task...</span>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-lg font-bold" style={{ color: statusColor, fontFamily: "var(--font-display)" }}>
+            {taskStatus.toUpperCase()}
+          </p>
+          {typeof task.last_failure_message === "string" && task.last_failure_message && (
+            <p className="text-[11px] leading-snug" style={{ color: "var(--red-glow)" }}>
+              {task.last_failure_message}
+            </p>
+          )}
+          {stats.FullLoadProgressPercent !== undefined && (
+            <div className="flex gap-4 text-[11px]" style={{ color: "var(--text-muted)" }}>
+              <span>Load: {String(stats.FullLoadProgressPercent)}%</span>
+              {stats.TablesLoaded !== undefined && <span>Tables: {String(stats.TablesLoaded)}</span>}
+              {stats.TablesErrored !== undefined && Number(stats.TablesErrored) > 0 && (
+                <span style={{ color: "var(--red-glow)" }}>Errors: {String(stats.TablesErrored)}</span>
+              )}
+            </div>
+          )}
+        </div>
       )}
-    </div>
+    </ToolCard>
+  );
+}
+
+// -- Compare Source vs Target -------------------------------------------------
+
+function CompareToolCard({
+  status,
+  result,
+}: {
+  status: string;
+  result: unknown;
+}) {
+  const isComplete = status === "complete";
+  const parsed = isComplete ? safeParse(result) : null;
+  const comparisons = (parsed?.comparisons ?? []) as Array<Record<string, unknown>>;
+
+  return (
+    <ToolCard
+      label={isComplete ? "Source vs Target" : "Comparing data..."}
+      accentColor={isComplete ? "var(--blue-accent)" : "var(--blue-accent)"}
+      isRunning={!isComplete}
+    >
+      {!isComplete ? (
+        <div className="flex items-center gap-2">
+          <div className="w-3 h-3 rounded-full animate-pulse" style={{ backgroundColor: "var(--blue-accent)" }} />
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>Counting rows in source DB and S3...</span>
+        </div>
+      ) : comparisons.length === 0 ? (
+        <p className="text-xs" style={{ color: "var(--text-muted)" }}>No comparison data.</p>
+      ) : (
+        <div className="space-y-1.5">
+          {/* Table header */}
+          <div className="grid grid-cols-4 gap-1 text-[10px] uppercase tracking-wider pb-1"
+            style={{ color: "var(--text-muted)", borderBottom: "1px solid var(--border-subtle)" }}>
+            <span>Table</span>
+            <span className="text-right">Source</span>
+            <span className="text-right">Target</span>
+            <span className="text-right">Match</span>
+          </div>
+          {/* Table rows */}
+          {comparisons.map((row, i) => {
+            const match = row.match;
+            const matchColor = match === true
+              ? "var(--green-glow)"
+              : match === false
+                ? "var(--red-glow)"
+                : "var(--text-muted)";
+            return (
+              <div
+                key={i}
+                className="grid grid-cols-4 gap-1 text-xs py-0.5"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <span className="truncate">{row.table as string}</span>
+                <span className="text-right tabular-nums">
+                  {row.source_rows != null ? String(row.source_rows) : "err"}
+                </span>
+                <span className="text-right tabular-nums">
+                  {row.target_rows != null ? String(row.target_rows) : "err"}
+                </span>
+                <span className="text-right font-semibold" style={{ color: matchColor }}>
+                  {match === true ? "OK" : match === false ? "DIFF" : "--"}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </ToolCard>
+  );
+}
+
+// -- Instance Health ----------------------------------------------------------
+
+function InstanceHealthToolCard({
+  status,
+  result,
+}: {
+  status: string;
+  result: unknown;
+}) {
+  const isComplete = status === "complete";
+  const parsed = isComplete ? safeParse(result) : null;
+  const inst = (parsed?.instance ?? {}) as Record<string, unknown>;
+  const events = (parsed?.recent_events ?? []) as Array<Record<string, string>>;
+
+  const instStatus = (inst.status as string) ?? "unknown";
+  const statusColor =
+    instStatus === "available"
+      ? "var(--green-glow)"
+      : instStatus === "failed" || instStatus === "incompatible-network"
+        ? "var(--red-glow)"
+        : "var(--amber-glow)";
+
+  return (
+    <ToolCard
+      label={isComplete ? "Replication Instance" : "Checking instance..."}
+      accentColor={isComplete ? statusColor : "var(--blue-accent)"}
+      isRunning={!isComplete}
+    >
+      {!isComplete ? (
+        <div className="flex items-center gap-2">
+          <div className="w-3 h-3 rounded-full animate-pulse" style={{ backgroundColor: "var(--blue-accent)" }} />
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>Querying instance metrics...</span>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full" style={{ backgroundColor: statusColor }} />
+            <span className="text-sm font-bold" style={{ color: statusColor, fontFamily: "var(--font-display)" }}>
+              {instStatus.toUpperCase()}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px]" style={{ color: "var(--text-secondary)" }}>
+            {typeof inst.instance_class === "string" && inst.instance_class && (
+              <>
+                <span style={{ color: "var(--text-muted)" }}>Class</span>
+                <span>{inst.instance_class}</span>
+              </>
+            )}
+            {typeof inst.engine_version === "string" && inst.engine_version && (
+              <>
+                <span style={{ color: "var(--text-muted)" }}>Engine</span>
+                <span>{inst.engine_version}</span>
+              </>
+            )}
+            {inst.allocated_storage_gb != null && (
+              <>
+                <span style={{ color: "var(--text-muted)" }}>Storage</span>
+                <span>{String(inst.allocated_storage_gb)} GB</span>
+              </>
+            )}
+          </div>
+          {events.length > 0 && (
+            <div className="pt-1" style={{ borderTop: "1px solid var(--border-subtle)" }}>
+              <span className="text-[10px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                Recent Events ({events.length})
+              </span>
+              {events.slice(0, 3).map((ev, i) => (
+                <p key={i} className="text-[11px] mt-0.5 leading-snug" style={{ color: "var(--text-secondary)" }}>
+                  {ev.message}
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </ToolCard>
+  );
+}
+
+// -- Parquet Preview ----------------------------------------------------------
+
+function ParquetPreviewToolCard({
+  status,
+  result,
+}: {
+  status: string;
+  result: unknown;
+}) {
+  const isComplete = status === "complete";
+  const parsed = isComplete ? safeParse(result) : null;
+  const schema = (parsed?.schema ?? []) as Array<Record<string, string>>;
+  const rows = (parsed?.sample_rows ?? []) as Array<Record<string, unknown>>;
+  const totalRows = parsed?.total_rows as number | undefined;
+  const key = parsed?.key as string | undefined;
+
+  const fileName = key?.split("/").pop() ?? key;
+
+  return (
+    <ToolCard
+      label={isComplete ? "Parquet Preview" : "Reading Parquet..."}
+      isRunning={!isComplete}
+    >
+      {!isComplete ? (
+        <div className="flex items-center gap-2">
+          <div className="w-3 h-3 rounded-full animate-pulse" style={{ backgroundColor: "var(--blue-accent)" }} />
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>Downloading and reading file...</span>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {/* File info */}
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="truncate" style={{ color: "var(--text-secondary)" }}>
+              {fileName}
+            </span>
+            {totalRows != null && (
+              <span style={{ color: "var(--text-muted)" }}>
+                {totalRows.toLocaleString()} rows
+              </span>
+            )}
+          </div>
+
+          {/* Schema */}
+          {schema.length > 0 && (
+            <div className="flex flex-wrap gap-1">
+              {schema.map((col) => (
+                <span
+                  key={col.name}
+                  className="text-[10px] px-1.5 py-0.5 rounded"
+                  style={{
+                    backgroundColor: "var(--bg-deep)",
+                    border: "1px solid var(--border-subtle)",
+                    color: "var(--text-muted)",
+                  }}
+                >
+                  {col.name}
+                  <span style={{ color: "var(--blue-accent)" }}> {col.type}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Sample rows — compact table */}
+          {rows.length > 0 && (
+            <div
+              className="overflow-x-auto rounded text-[11px]"
+              style={{
+                backgroundColor: "var(--bg-deep)",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
+              <table className="w-full">
+                <thead>
+                  <tr style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+                    {Object.keys(rows[0]).map((col) => (
+                      <th
+                        key={col}
+                        className="px-2 py-1 text-left text-[10px] uppercase tracking-wider font-semibold"
+                        style={{ color: "var(--text-muted)" }}
+                      >
+                        {col}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.slice(0, 5).map((row, i) => (
+                    <tr key={i} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
+                      {Object.values(row).map((val, j) => (
+                        <td
+                          key={j}
+                          className="px-2 py-1 truncate max-w-[120px]"
+                          style={{ color: "var(--text-secondary)" }}
+                        >
+                          {val == null ? "null" : String(val)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {rows.length > 5 && (
+                <p className="px-2 py-1 text-[10px]" style={{ color: "var(--text-muted)" }}>
+                  +{rows.length - 5} more rows
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </ToolCard>
+  );
+}
+
+// -- S3 Output ----------------------------------------------------------------
+
+function S3OutputToolCard({
+  status,
+  result,
+}: {
+  status: string;
+  result: unknown;
+}) {
+  const isComplete = status === "complete";
+  const parsed = isComplete ? safeParse(result) : null;
+  const totalObjects = parsed?.total_objects as number | undefined;
+  const totalSize = parsed?.total_size_bytes as number | undefined;
+  const latest = parsed?.latest_object as Record<string, unknown> | null;
+  const recent = (parsed?.recent_objects ?? []) as Array<Record<string, unknown>>;
+
+  function formatBytes(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  return (
+    <ToolCard
+      label={isComplete ? "S3 Delivery" : "Scanning S3..."}
+      isRunning={!isComplete}
+    >
+      {!isComplete ? (
+        <div className="flex items-center gap-2">
+          <div className="w-3 h-3 rounded-full animate-pulse" style={{ backgroundColor: "var(--blue-accent)" }} />
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>Listing Parquet files...</span>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {/* Summary metrics */}
+          <div className="flex gap-4 text-[11px]">
+            <div>
+              <span style={{ color: "var(--text-muted)" }}>Files </span>
+              <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                {totalObjects ?? 0}
+              </span>
+            </div>
+            {totalSize != null && (
+              <div>
+                <span style={{ color: "var(--text-muted)" }}>Size </span>
+                <span className="font-semibold" style={{ color: "var(--text-primary)" }}>
+                  {formatBytes(totalSize)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Latest file */}
+          {latest && (
+            <div
+              className="text-[11px] rounded px-2 py-1.5"
+              style={{
+                backgroundColor: "var(--bg-deep)",
+                border: "1px solid var(--border-subtle)",
+              }}
+            >
+              <div className="flex items-center justify-between">
+                <span style={{ color: "var(--text-muted)" }}>Latest</span>
+                <span style={{ color: "var(--green-glow)" }}>
+                  {String(latest.last_modified).slice(0, 19)}
+                </span>
+              </div>
+              <p className="truncate mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                {latest.key as string}
+              </p>
+            </div>
+          )}
+
+          {/* Recent files list */}
+          {recent.length > 1 && (
+            <div className="text-[11px] space-y-0.5 max-h-24 overflow-y-auto">
+              {recent.slice(1, 6).map((obj, i) => (
+                <div key={i} className="flex items-center justify-between">
+                  <span className="truncate" style={{ color: "var(--text-muted)" }}>
+                    {(obj.key as string).split("/").pop()}
+                  </span>
+                  <span className="tabular-nums shrink-0 ml-2" style={{ color: "var(--text-muted)" }}>
+                    {formatBytes(obj.size_bytes as number)}
+                  </span>
+                </div>
+              ))}
+              {recent.length > 6 && (
+                <p style={{ color: "var(--text-muted)" }}>+{recent.length - 6} more</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </ToolCard>
+  );
+}
+
+// -- Datadog Monitor ----------------------------------------------------------
+
+function MonitorToolCard({
+  status,
+  result,
+}: {
+  status: string;
+  result: unknown;
+}) {
+  const isComplete = status === "complete";
+  const parsed = isComplete ? safeParse(result) : null;
+  const action = parsed?.action as string | undefined;
+  const monitorId = parsed?.monitor_id;
+  const monitorName = parsed?.name as string | undefined;
+  const ok = parsed?.status === "ok";
+
+  return (
+    <ToolCard
+      label={isComplete ? "Datadog Monitor" : "Configuring monitor..."}
+      accentColor={isComplete && ok ? "var(--green-glow)" : "var(--blue-accent)"}
+      isRunning={!isComplete}
+    >
+      {!isComplete ? (
+        <div className="flex items-center gap-2">
+          <div className="w-3 h-3 rounded-full animate-pulse" style={{ backgroundColor: "var(--blue-accent)" }} />
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+            {action === "update" ? "Updating" : "Creating"} monitor...
+          </span>
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            {ok ? (
+              <svg className="w-4 h-4" style={{ color: "var(--green-glow)" }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4" style={{ color: "var(--red-glow)" }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            )}
+            <span className="text-xs font-semibold" style={{ color: ok ? "var(--green-glow)" : "var(--red-glow)" }}>
+              {ok ? `Monitor ${action}` : "Failed"}
+            </span>
+          </div>
+          {monitorName && (
+            <p className="text-[11px]" style={{ color: "var(--text-secondary)" }}>
+              {monitorName}
+            </p>
+          )}
+          {monitorId != null && (
+            <p className="text-[10px]" style={{ color: "var(--text-muted)" }}>
+              ID: {String(monitorId)}
+            </p>
+          )}
+          {!ok && typeof parsed?.message === "string" && (
+            <p className="text-[11px]" style={{ color: "var(--red-glow)" }}>
+              {parsed.message}
+            </p>
+          )}
+        </div>
+      )}
+    </ToolCard>
+  );
+}
+
+// -- Restart Pipeline ---------------------------------------------------------
+
+function RestartToolCard({
+  status,
+  result,
+}: {
+  status: string;
+  result: unknown;
+}) {
+  const isComplete = status === "complete";
+  const parsed = isComplete ? safeParse(result) : null;
+  const ok = parsed?.status === "ok";
+  const taskStatus = parsed?.status_after_start as string | undefined;
+  const startType = parsed?.effective_start_type as string | undefined;
+
+  return (
+    <ToolCard
+      label={isComplete ? "Restart Pipeline" : "Restarting..."}
+      accentColor={
+        !isComplete
+          ? "var(--amber-glow)"
+          : ok
+            ? "var(--green-glow)"
+            : "var(--red-glow)"
+      }
+      isRunning={!isComplete}
+    >
+      {!isComplete ? (
+        <div className="flex items-center gap-2">
+          <div className="w-3 h-3 rounded-full animate-pulse" style={{ backgroundColor: "var(--amber-glow)" }} />
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>Stopping and restarting task...</span>
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            {ok ? (
+              <svg className="w-4 h-4" style={{ color: "var(--green-glow)" }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+            ) : (
+              <svg className="w-4 h-4" style={{ color: "var(--red-glow)" }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            )}
+            <span className="text-xs font-semibold" style={{ color: ok ? "var(--green-glow)" : "var(--red-glow)" }}>
+              {ok ? "Task Restarted" : "Restart Failed"}
+            </span>
+          </div>
+          {ok && (
+            <div className="text-[11px] space-y-0.5" style={{ color: "var(--text-muted)" }}>
+              {taskStatus && <p>Status: <span style={{ color: "var(--text-secondary)" }}>{taskStatus}</span></p>}
+              {startType && <p>Mode: <span style={{ color: "var(--text-secondary)" }}>{startType}</span></p>}
+            </div>
+          )}
+          {!ok && typeof parsed?.message === "string" && (
+            <p className="text-[11px]" style={{ color: "var(--red-glow)" }}>
+              {parsed.message}
+            </p>
+          )}
+        </div>
+      )}
+    </ToolCard>
   );
 }

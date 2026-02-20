@@ -5,155 +5,187 @@ export type BackendToolsProps = CatchAllActionRenderProps & {
   themeColor: string;
 };
 
+const TOOL_LABELS: Record<string, string> = {
+  get_pipeline_status: "PIPELINE STATUS",
+  update_table_mappings: "UPDATE MAPPINGS",
+  restart_pipeline: "RESTART PIPELINE",
+  check_s3_output: "S3 DELIVERY",
+  compare_pipeline_data: "SOURCE vs TARGET",
+  check_instance_health: "INSTANCE HEALTH",
+  preview_parquet: "PARQUET PREVIEW",
+  manage_monitor: "DATADOG MONITOR",
+};
+
 export function DefaultToolComponent({
   name,
   args,
   status,
   result,
-  themeColor,
 }: BackendToolsProps) {
   const [showArgs, setShowArgs] = useState(false);
   const [showResult, setShowResult] = useState(false);
-  const getStatusColor = () => {
-    switch (status) {
-      case "executing":
-      case "inProgress":
-        return "bg-blue-500/20 text-blue-300 border-blue-400/30";
-      case "complete":
-        return "bg-green-500/20 text-green-300 border-green-400/30";
-      default:
-        return "bg-white/20 text-white/70 border-white/30";
-    }
-  };
-
-  const getStatusIcon = () => {
-    switch (status) {
-      case "executing":
-      case "inProgress":
-        return (
-          <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-            <circle
-              className="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              strokeWidth="4"
-            ></circle>
-            <path
-              className="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-            ></path>
-          </svg>
-        );
-      case "complete":
-        return (
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M5 13l4 4L19 7"
-            />
-          </svg>
-        );
-      default:
-        return null;
-    }
-  };
+  const isRunning = status === "executing" || status === "inProgress";
+  const isComplete = status === "complete";
+  const label = TOOL_LABELS[name] || name.replace(/_/g, " ").toUpperCase();
 
   return (
     <div
-      style={{ backgroundColor: themeColor }}
-      className="backdrop-blur-sm rounded-lg p-4 mt-4 mb-4 max-w-md w-full border border-white/20"
+      className="rounded-lg my-3 max-w-sm w-full overflow-hidden"
+      style={{
+        backgroundColor: "var(--bg-card)",
+        border: `1px solid ${isRunning ? "var(--blue-accent)" : "var(--border-subtle)"}`,
+        fontFamily: "var(--font-mono)",
+        transition: "border-color 0.3s ease",
+      }}
     >
-      {/* Header with tool name and status */}
-      <div className="flex items-center justify-between mb-3">
-        <h3 className="text-white font-medium text-sm">🔧 {name}</h3>
+      {/* Header bar */}
+      <div
+        className="flex items-center justify-between px-3 py-2"
+        style={{
+          backgroundColor: "var(--bg-surface)",
+          borderBottom: "1px solid var(--border-subtle)",
+        }}
+      >
+        <div className="flex items-center gap-2">
+          {isRunning ? (
+            <div
+              className="w-2 h-2 rounded-full animate-pulse"
+              style={{ backgroundColor: "var(--blue-accent)" }}
+            />
+          ) : isComplete ? (
+            <div
+              className="w-2 h-2 rounded-full"
+              style={{ backgroundColor: "var(--green-glow)" }}
+            />
+          ) : (
+            <div
+              className="w-2 h-2 rounded-full"
+              style={{ backgroundColor: "var(--text-muted)" }}
+            />
+          )}
+          <span
+            className="text-[10px] font-semibold tracking-widest uppercase"
+            style={{ color: "var(--text-secondary)" }}
+          >
+            {label}
+          </span>
+        </div>
         <span
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${getStatusColor()}`}
+          className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded"
+          style={{
+            color: isRunning
+              ? "var(--blue-accent)"
+              : isComplete
+                ? "var(--green-glow)"
+                : "var(--text-muted)",
+            backgroundColor: isRunning
+              ? "rgba(59, 130, 246, 0.1)"
+              : isComplete
+                ? "rgba(34, 197, 94, 0.1)"
+                : "transparent",
+          }}
         >
-          {getStatusIcon()}
-          {status}
+          {isRunning ? "running" : status}
         </span>
       </div>
 
-      {/* Arguments */}
-      {args && Object.keys(args).length > 0 && (
-        <div className="mb-3">
-          <button
-            onClick={() => setShowArgs(!showArgs)}
-            className="flex items-center gap-2 text-white/80 text-xs font-medium mb-1.5 hover:text-white transition-colors"
-          >
-            <svg
-              className={`w-3 h-3 transition-transform ${showArgs ? "rotate-90" : ""}`}
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+      {/* Body */}
+      <div className="px-3 py-2 space-y-2">
+        {/* Arguments toggle */}
+        {args && Object.keys(args).length > 0 && (
+          <div>
+            <button
+              onClick={() => setShowArgs(!showArgs)}
+              className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider mb-1"
+              style={{ color: "var(--text-muted)" }}
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 5l7 7-7 7"
-              />
-            </svg>
-            Arguments
-          </button>
-          {showArgs && (
-            <div className="bg-black/20 rounded p-2 space-y-1">
-              {Object.entries(args).map(([key, value]) => (
-                <div key={key} className="flex gap-2">
-                  <span className="text-white/50 text-xs">{key}:</span>
-                  <span className="text-white/80 text-xs font-mono">
-                    {JSON.stringify(value)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+              <svg
+                className={`w-2.5 h-2.5 transition-transform ${showArgs ? "rotate-90" : ""}`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9 5l7 7-7 7"
+                />
+              </svg>
+              args
+            </button>
+            {showArgs && (
+              <div
+                className="rounded p-2 space-y-0.5 text-xs"
+                style={{
+                  backgroundColor: "var(--bg-deep)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                {Object.entries(args).map(([key, value]) => (
+                  <div key={key} className="flex gap-2">
+                    <span style={{ color: "var(--text-muted)" }}>{key}:</span>
+                    <span
+                      className="font-mono truncate"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      {typeof value === "string"
+                        ? value.length > 60
+                          ? value.slice(0, 60) + "..."
+                          : value
+                        : JSON.stringify(value)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
-      {/* Result */}
-      {result && (
-        <div>
-          <button
-            onClick={() => setShowResult(!showResult)}
-            className="flex items-center gap-2 text-white/80 text-xs font-medium mb-1.5 hover:text-white transition-colors"
-          >
-            <svg
-              className={`w-3 h-3 transition-transform ${showResult ? "rotate-90" : ""}`}
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
+        {/* Result toggle */}
+        {result && (
+          <div>
+            <button
+              onClick={() => setShowResult(!showResult)}
+              className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider mb-1"
+              style={{ color: "var(--text-muted)" }}
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 5l7 7-7 7"
-              />
-            </svg>
-            Result
-          </button>
-          {showResult && (
-            <div className="bg-black/20 rounded p-2">
-              <pre className="text-white/80 text-xs font-mono whitespace-pre-wrap break-words">
-                {typeof result === "string"
-                  ? result
-                  : JSON.stringify(result, null, 2)}
-              </pre>
-            </div>
-          )}
-        </div>
-      )}
+              <svg
+                className={`w-2.5 h-2.5 transition-transform ${showResult ? "rotate-90" : ""}`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M9 5l7 7-7 7"
+                />
+              </svg>
+              result
+            </button>
+            {showResult && (
+              <div
+                className="rounded p-2"
+                style={{
+                  backgroundColor: "var(--bg-deep)",
+                  border: "1px solid var(--border-subtle)",
+                }}
+              >
+                <pre
+                  className="text-xs font-mono whitespace-pre-wrap break-words max-h-48 overflow-y-auto"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  {typeof result === "string"
+                    ? result
+                    : JSON.stringify(result, null, 2)}
+                </pre>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
