@@ -43,7 +43,7 @@ DASHBOARD_PAYLOAD = {
                             "title": "CDC Source Latency (s)",
                             "requests": [
                                 {
-                                    "queries": [{"data_source": "metrics", "name": "query1", "query": "avg:aws.dms.cdclatencysource{*}"}],
+                                    "queries": [{"data_source": "metrics", "name": "query1", "query": "avg:aws.dms.cdclatency_source{*}"}],
                                     "response_format": "scalar",
                                     "formulas": [{"formula": "query1"}],
                                 }
@@ -59,7 +59,7 @@ DASHBOARD_PAYLOAD = {
                             "title": "CDC Target Latency (s)",
                             "requests": [
                                 {
-                                    "queries": [{"data_source": "metrics", "name": "query1", "query": "avg:aws.dms.cdclatencytarget{*}"}],
+                                    "queries": [{"data_source": "metrics", "name": "query1", "query": "avg:aws.dms.cdclatency_target{*}"}],
                                     "response_format": "scalar",
                                     "formulas": [{"formula": "query1"}],
                                 }
@@ -75,7 +75,7 @@ DASHBOARD_PAYLOAD = {
                             "title": "CDC Throughput (rows/s)",
                             "requests": [
                                 {
-                                    "queries": [{"data_source": "metrics", "name": "query1", "query": "avg:aws.dms.cdcthroughputrowssource{*}"}],
+                                    "queries": [{"data_source": "metrics", "name": "query1", "query": "avg:aws.dms.cdcthroughput_rows_source{*}"}],
                                     "response_format": "scalar",
                                     "formulas": [{"formula": "query1"}],
                                 }
@@ -91,7 +91,7 @@ DASHBOARD_PAYLOAD = {
                             "title": "CDC Incoming Changes",
                             "requests": [
                                 {
-                                    "queries": [{"data_source": "metrics", "name": "query1", "query": "sum:aws.dms.cdcincomingchanges{*}"}],
+                                    "queries": [{"data_source": "metrics", "name": "query1", "query": "sum:aws.dms.cdcincoming_changes{*}"}],
                                     "response_format": "scalar",
                                     "formulas": [{"formula": "query1"}],
                                 }
@@ -109,8 +109,8 @@ DASHBOARD_PAYLOAD = {
                             "requests": [
                                 {
                                     "queries": [
-                                        {"data_source": "metrics", "name": "source", "query": "avg:aws.dms.cdclatencysource{*}"},
-                                        {"data_source": "metrics", "name": "target", "query": "avg:aws.dms.cdclatencytarget{*}"},
+                                        {"data_source": "metrics", "name": "source", "query": "avg:aws.dms.cdclatency_source{*}"},
+                                        {"data_source": "metrics", "name": "target", "query": "avg:aws.dms.cdclatency_target{*}"},
                                     ],
                                     "response_format": "timeseries",
                                     "formulas": [
@@ -131,8 +131,8 @@ DASHBOARD_PAYLOAD = {
                             "requests": [
                                 {
                                     "queries": [
-                                        {"data_source": "metrics", "name": "src", "query": "avg:aws.dms.cdcthroughputrowssource{*}"},
-                                        {"data_source": "metrics", "name": "tgt", "query": "avg:aws.dms.cdcthroughputrowstarget{*}"},
+                                        {"data_source": "metrics", "name": "src", "query": "avg:aws.dms.cdcthroughput_rows_source{*}"},
+                                        {"data_source": "metrics", "name": "tgt", "query": "avg:aws.dms.cdcthroughput_rows_target{*}"},
                                     ],
                                     "response_format": "timeseries",
                                     "formulas": [
