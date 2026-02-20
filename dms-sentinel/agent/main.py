@@ -30,9 +30,13 @@ load_dotenv(_project_root / ".env")
 
 from dms_sentinel.config import Settings
 from dms_sentinel.tools import (
+    check_replication_instance,
     check_s3_target,
+    compare_source_target,
     get_dms_status,
+    manage_datadog_monitor,
     modify_dms_mapping,
+    read_parquet_file,
     restart_dms_task,
 )
 
@@ -158,6 +162,87 @@ def check_s3_output(prefix: str = "") -> str:
         region=settings.aws_region,
         bucket=settings.s3_target_bucket,
         prefix=prefix,
+    )
+
+
+@tool
+def compare_pipeline_data() -> str:
+    """Compare row counts between the Aurora PostgreSQL source database and S3
+    Parquet target for all replicated tables. Use this to verify data
+    completeness and detect row count mismatches."""
+    return compare_source_target(
+        region=settings.aws_region,
+        bucket=settings.s3_target_bucket,
+        rds_endpoint=settings.rds_endpoint,
+        rds_port=settings.rds_port,
+        db_name=settings.db_name,
+        db_username=settings.db_username,
+        db_password=settings.db_password,
+    )
+
+
+@tool
+def check_instance_health() -> str:
+    """Check the DMS replication instance health — status, instance class,
+    storage, engine version, and recent events from the last 30 minutes."""
+    return check_replication_instance(
+        region=settings.aws_region,
+        replication_instance_arn=settings.dms_replication_instance_arn,
+    )
+
+
+@tool
+def preview_parquet(key: str, max_rows: int = 10) -> str:
+    """Read a Parquet file from the S3 target bucket and return its schema
+    and sample rows. Use check_s3_output first to find available file keys.
+
+    Args:
+        key: S3 object key for the Parquet file.
+        max_rows: Maximum number of sample rows to return (default 10).
+    """
+    return read_parquet_file(
+        region=settings.aws_region,
+        bucket=settings.s3_target_bucket,
+        key=key,
+        max_rows=max_rows,
+    )
+
+
+@tool
+def manage_monitor(
+    action: str,
+    monitor_type: str = "",
+    query: str = "",
+    name: str = "",
+    message: str = "",
+    critical_threshold: float | None = None,
+    warning_threshold: float | None = None,
+    monitor_id: int | None = None,
+) -> str:
+    """Create or update a Datadog monitor for DMS pipeline alerting.
+
+    Args:
+        action: 'create' or 'update'.
+        monitor_type: Monitor type (e.g. 'metric alert'). Required for create.
+        query: Monitor query string. Required for create.
+        name: Monitor name. Required for create.
+        message: Notification message.
+        critical_threshold: Critical alert threshold.
+        warning_threshold: Warning alert threshold.
+        monitor_id: Existing monitor ID. Required for update.
+    """
+    return manage_datadog_monitor(
+        datadog_site=settings.datadog_site,
+        datadog_api_key=settings.datadog_api_key,
+        datadog_app_key=settings.datadog_app_key,
+        action=action,
+        monitor_type=monitor_type,
+        query=query,
+        name=name,
+        message=message,
+        critical_threshold=critical_threshold,
+        warning_threshold=warning_threshold,
+        monitor_id=monitor_id,
     )
 
 
@@ -320,6 +405,14 @@ DMS Pipeline Tools (native):
 - restart_pipeline — safely restart the DMS replication task
 - check_s3_output — list recent Parquet files in the S3 target bucket, verify
   data delivery, check file counts and last write timestamp
+- compare_pipeline_data — compare row counts between Aurora source DB and S3
+  Parquet target for all replicated tables; detect data completeness issues
+- check_instance_health — check DMS replication instance health: status,
+  instance class, storage, engine version, and recent events
+- preview_parquet — read a Parquet file from S3 and show its schema and sample
+  rows; use check_s3_output first to find available file keys
+- manage_monitor — create or update a Datadog monitor (e.g. alert on
+  replication lag exceeding a threshold)
 
 Datadog Observability Tools (via MCP):
 - get_logs — search Datadog logs for DMS errors and anomalies
@@ -331,8 +424,12 @@ Guidelines:
 - Always check pipeline status before recommending actions.
 - When investigating delivery issues, check both DMS status and S3 output to
   confirm data is actually landing in the target bucket.
+- Use compare_pipeline_data to verify source-target consistency when users ask
+  about data completeness or row count mismatches.
 - Use Datadog MCP tools (get_logs, query_metrics, get_monitors) to gather
   observability data for diagnosis. Correlate DMS status with Datadog signals.
+- When creating Datadog monitors, explain the query and thresholds before
+  calling manage_monitor so the user can confirm.
 - Prefer no action over risky changes when confidence is low.
 - Never perform destructive actions on the source database.
 - You have a hard limit of 3 remediation attempts (restart or mapping update).
@@ -350,6 +447,10 @@ strands_agent = Agent(
         update_table_mappings,
         restart_pipeline,
         check_s3_output,
+        compare_pipeline_data,
+        check_instance_health,
+        preview_parquet,
+        manage_monitor,
     ],
 )
 

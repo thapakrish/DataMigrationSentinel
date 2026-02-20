@@ -29,6 +29,12 @@ class Settings:
     datadog_metrics_queries: tuple[str, ...]
     s3_target_bucket: str
     dry_run: bool
+    dms_replication_instance_arn: str
+    rds_endpoint: str
+    rds_port: int
+    db_name: str
+    db_username: str
+    db_password: str
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -66,6 +72,12 @@ class Settings:
             ),
             s3_target_bucket=os.getenv("S3_BUCKET_NAME", ""),
             dry_run=_as_bool(os.getenv("DRY_RUN"), default=True),
+            dms_replication_instance_arn=os.getenv("DMS_REPLICATION_INSTANCE_ARN", ""),
+            rds_endpoint=os.getenv("RDS_ENDPOINT", ""),
+            rds_port=int(os.getenv("RDS_PORT", "5432")),
+            db_name=os.getenv("DB_NAME", ""),
+            db_username=os.getenv("DB_USERNAME", ""),
+            db_password=os.getenv("DB_PASSWORD", ""),
         )
 
         if not settings.datadog_api_key or not settings.datadog_app_key:

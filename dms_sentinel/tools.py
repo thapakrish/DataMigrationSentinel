@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import logging
 import time
@@ -9,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import boto3
+import pyarrow.parquet as pq
 from botocore.exceptions import BotoCoreError, ClientError
 from strands import tool
 
@@ -491,6 +493,330 @@ def check_s3_target(
             "recent_objects": recent,
         })
     except (ClientError, BotoCoreError) as exc:
+        return _as_json({"status": "error", "message": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# Source vs Target comparison
+# ---------------------------------------------------------------------------
+
+
+@tool
+def compare_source_target(
+    region: str,
+    bucket: str,
+    rds_endpoint: str,
+    rds_port: int,
+    db_name: str,
+    db_username: str,
+    db_password: str,
+    tables: list[str] | None = None,
+) -> str:
+    """Compare row counts between Aurora PostgreSQL source and S3 Parquet target.
+
+    Connects to the source database, counts rows per table, then counts rows
+    in the corresponding Parquet files in S3. Returns a per-table comparison
+    showing source_rows, target_rows, and whether they match.
+
+    Args:
+        region: AWS region.
+        bucket: S3 target bucket name.
+        rds_endpoint: RDS/Aurora endpoint hostname.
+        rds_port: RDS port.
+        db_name: Database name.
+        db_username: Database username.
+        db_password: Database password.
+        tables: Optional list of table names. Defaults to users, orders, transactions.
+    """
+    if tables is None:
+        tables = ["users", "orders", "transactions"]
+
+    results: list[dict[str, Any]] = []
+
+    # Source counts via psycopg2
+    try:
+        import psycopg2
+
+        conn = psycopg2.connect(
+            host=rds_endpoint,
+            port=rds_port,
+            dbname=db_name,
+            user=db_username,
+            password=db_password,
+            connect_timeout=10,
+            sslmode="require",
+        )
+        cur = conn.cursor()
+    except Exception as exc:
+        return _as_json({"status": "error", "message": f"DB connection failed: {exc}"})
+
+    s3 = _s3_client(region)
+
+    try:
+        for table in tables:
+            entry: dict[str, Any] = {"table": table}
+
+            # Source row count
+            try:
+                cur.execute(f"SELECT COUNT(*) FROM public.{table}")  # noqa: S608
+                entry["source_rows"] = cur.fetchone()[0]
+            except Exception as exc:
+                entry["source_rows"] = None
+                entry["source_error"] = str(exc)
+                conn.rollback()
+
+            # Target: count rows across all Parquet files under public/{table}/
+            prefix = f"public/{table}/"
+            target_rows = 0
+            file_count = 0
+            try:
+                paginator = s3.get_paginator("list_objects_v2")
+                for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
+                    for obj in page.get("Contents", []):
+                        if obj["Key"].endswith(".parquet"):
+                            resp = s3.get_object(Bucket=bucket, Key=obj["Key"])
+                            buf = io.BytesIO(resp["Body"].read())
+                            table_data = pq.read_table(buf)
+                            target_rows += table_data.num_rows
+                            file_count += 1
+                entry["target_rows"] = target_rows
+                entry["target_files"] = file_count
+            except Exception as exc:
+                entry["target_rows"] = None
+                entry["target_error"] = str(exc)
+
+            # Match status
+            if entry.get("source_rows") is not None and entry.get("target_rows") is not None:
+                entry["match"] = entry["source_rows"] == entry["target_rows"]
+            else:
+                entry["match"] = None
+
+            results.append(entry)
+    finally:
+        cur.close()
+        conn.close()
+
+    return _as_json({"status": "ok", "comparisons": results})
+
+
+# ---------------------------------------------------------------------------
+# Replication instance health
+# ---------------------------------------------------------------------------
+
+
+@tool
+def check_replication_instance(
+    region: str,
+    replication_instance_arn: str,
+) -> str:
+    """Check DMS replication instance health — status, class, storage, and recent events.
+
+    Args:
+        region: AWS region.
+        replication_instance_arn: ARN of the DMS replication instance.
+    """
+    try:
+        client = _dms_client(region)
+        resp = client.describe_replication_instances(
+            Filters=[{"Name": "replication-instance-arn", "Values": [replication_instance_arn]}]
+        )
+        instances = resp.get("ReplicationInstances", [])
+        if not instances:
+            return _as_json({"status": "error", "message": f"No instance found for ARN: {replication_instance_arn}"})
+
+        inst = instances[0]
+        info = {
+            "instance_id": inst.get("ReplicationInstanceIdentifier"),
+            "status": inst.get("ReplicationInstanceStatus"),
+            "instance_class": inst.get("ReplicationInstanceClass"),
+            "allocated_storage_gb": inst.get("AllocatedStorage"),
+            "free_storage_mb": inst.get("FreeUntilAllocatedStorage"),
+            "engine_version": inst.get("EngineVersion"),
+            "multi_az": inst.get("MultiAZ"),
+            "publicly_accessible": inst.get("PubliclyAccessible"),
+            "vpc_id": inst.get("ReplicationSubnetGroup", {}).get("VpcId"),
+        }
+
+        # Recent events (last 30 minutes)
+        now = datetime.now(UTC)
+        events_resp = client.describe_events(
+            SourceIdentifier=inst.get("ReplicationInstanceIdentifier"),
+            SourceType="replication-instance",
+            StartTime=now - timedelta(minutes=30),
+            EndTime=now,
+        )
+        events = [
+            {"date": str(e.get("Date")), "message": e.get("Message")}
+            for e in events_resp.get("Events", [])
+        ]
+
+        return _as_json({"status": "ok", "instance": info, "recent_events": events})
+    except (ClientError, BotoCoreError) as exc:
+        return _as_json({"status": "error", "message": str(exc)})
+
+
+# ---------------------------------------------------------------------------
+# Parquet file reader
+# ---------------------------------------------------------------------------
+
+
+@tool
+def read_parquet_file(
+    region: str,
+    bucket: str,
+    key: str,
+    max_rows: int = 10,
+) -> str:
+    """Read a single Parquet file from S3 and return its schema and sample rows.
+
+    Args:
+        region: AWS region.
+        bucket: S3 bucket name.
+        key: S3 object key for the Parquet file.
+        max_rows: Maximum number of rows to return (default 10).
+    """
+    try:
+        s3 = _s3_client(region)
+        resp = s3.get_object(Bucket=bucket, Key=key)
+        buf = io.BytesIO(resp["Body"].read())
+        table = pq.read_table(buf)
+
+        schema_info = [
+            {"name": field.name, "type": str(field.type)}
+            for field in table.schema
+        ]
+
+        sample = table.slice(0, min(max_rows, table.num_rows)).to_pydict()
+        rows = []
+        if sample:
+            num_sample_rows = len(next(iter(sample.values())))
+            for i in range(num_sample_rows):
+                rows.append({col: vals[i] for col, vals in sample.items()})
+
+        return _as_json({
+            "status": "ok",
+            "key": key,
+            "total_rows": table.num_rows,
+            "schema": schema_info,
+            "sample_rows": rows,
+        })
+    except (ClientError, BotoCoreError) as exc:
+        return _as_json({"status": "error", "message": str(exc)})
+    except Exception as exc:
+        return _as_json({"status": "error", "message": f"Failed to read Parquet: {exc}"})
+
+
+# ---------------------------------------------------------------------------
+# Datadog monitor management
+# ---------------------------------------------------------------------------
+
+
+@tool
+def manage_datadog_monitor(
+    datadog_site: str,
+    datadog_api_key: str,
+    datadog_app_key: str,
+    action: str,
+    monitor_type: str = "",
+    query: str = "",
+    name: str = "",
+    message: str = "",
+    critical_threshold: float | None = None,
+    warning_threshold: float | None = None,
+    monitor_id: int | None = None,
+) -> str:
+    """Create or update a Datadog monitor.
+
+    Args:
+        datadog_site: Datadog site (e.g. datadoghq.com).
+        datadog_api_key: Datadog API key.
+        datadog_app_key: Datadog Application key.
+        action: 'create' or 'update'.
+        monitor_type: Monitor type (e.g. 'metric alert', 'query alert'). Required for create.
+        query: Monitor query string. Required for create.
+        name: Monitor name. Required for create.
+        message: Notification message.
+        critical_threshold: Critical alert threshold.
+        warning_threshold: Warning alert threshold.
+        monitor_id: Monitor ID. Required for update.
+    """
+    if not datadog_api_key or not datadog_app_key:
+        return _as_json({"status": "skipped", "reason": "Missing DATADOG_API_KEY or DATADOG_APP_KEY"})
+
+    if action not in ("create", "update"):
+        return _as_json({"status": "error", "message": f"Invalid action '{action}'. Use 'create' or 'update'."})
+
+    try:
+        from datadog_api_client import ApiClient, Configuration
+        from datadog_api_client.v1.api.monitors_api import MonitorsApi
+        from datadog_api_client.v1.model.monitor import Monitor
+        from datadog_api_client.v1.model.monitor_options import MonitorOptions
+        from datadog_api_client.v1.model.monitor_thresholds import MonitorThresholds
+        from datadog_api_client.v1.model.monitor_type import MonitorType
+
+        config = Configuration()
+        config.api_key["apiKeyAuth"] = datadog_api_key
+        config.api_key["appKeyAuth"] = datadog_app_key
+        config.server_variables["site"] = datadog_site
+
+        thresholds_kwargs: dict[str, Any] = {}
+        if critical_threshold is not None:
+            thresholds_kwargs["critical"] = critical_threshold
+        if warning_threshold is not None:
+            thresholds_kwargs["warning"] = warning_threshold
+
+        with ApiClient(config) as api_client:
+            api = MonitorsApi(api_client)
+
+            if action == "create":
+                if not monitor_type or not query or not name:
+                    return _as_json({"status": "error", "message": "create requires monitor_type, query, and name"})
+
+                body = Monitor(
+                    type=MonitorType(monitor_type),
+                    query=query,
+                    name=name,
+                    message=message or "",
+                    options=MonitorOptions(
+                        thresholds=MonitorThresholds(**thresholds_kwargs) if thresholds_kwargs else None,
+                    ),
+                )
+                resp = api.create_monitor(body=body)
+                return _as_json({
+                    "status": "ok",
+                    "action": "created",
+                    "monitor_id": resp.id,
+                    "name": resp.name,
+                })
+
+            else:  # update
+                if monitor_id is None:
+                    return _as_json({"status": "error", "message": "update requires monitor_id"})
+
+                update_kwargs: dict[str, Any] = {}
+                if query:
+                    update_kwargs["query"] = query
+                if name:
+                    update_kwargs["name"] = name
+                if message:
+                    update_kwargs["message"] = message
+                if monitor_type:
+                    update_kwargs["type"] = MonitorType(monitor_type)
+                if thresholds_kwargs:
+                    update_kwargs["options"] = MonitorOptions(
+                        thresholds=MonitorThresholds(**thresholds_kwargs),
+                    )
+
+                body = Monitor(**update_kwargs)
+                resp = api.update_monitor(monitor_id=monitor_id, body=body)
+                return _as_json({
+                    "status": "ok",
+                    "action": "updated",
+                    "monitor_id": resp.id,
+                    "name": resp.name,
+                })
+
+    except Exception as exc:
         return _as_json({"status": "error", "message": str(exc)})
 
 

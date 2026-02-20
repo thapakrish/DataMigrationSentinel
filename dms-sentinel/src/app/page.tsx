@@ -75,28 +75,36 @@ export default function DmsSentinelPage() {
         }}
         suggestions={[
           {
-            title: "Pipeline Status",
-            message: "What's the current pipeline status?",
-          },
-          {
-            title: "S3 Delivery Check",
-            message: "Are Parquet files landing in S3? Show me the latest files and when they were written.",
-          },
-          {
             title: "Full Health Check",
-            message: "Run a full health check: check DMS task status, verify S3 delivery, and look for any anomalies in Datadog logs and metrics.",
+            message: "Run a full health check: get DMS task status, verify S3 delivery, check replication instance health, compare source vs target row counts, and scan Datadog logs and metrics for anomalies. Give me a single summary with any issues found.",
           },
           {
-            title: "Replication Lag",
-            message: "What's the current CDC replication lag? Are source and target latencies within normal range?",
+            title: "Data Integrity Audit",
+            message: "Compare row counts between Aurora source and S3 Parquet target for users, orders, and transactions tables. Then preview sample rows from the latest Parquet file so I can visually confirm the data looks correct.",
           },
           {
-            title: "Check for Issues",
-            message: "Check Datadog logs and metrics for any DMS errors or anomalies in the last 15 minutes.",
+            title: "Why Did Replication Stop?",
+            message: "The pipeline might be stopped or failing. Check the DMS task status, pull the last failure message, look at replication instance events from the last 30 minutes, and search Datadog logs for DMS errors. Diagnose the root cause and recommend next steps.",
           },
           {
-            title: "Restart Task",
-            message: "Restart the DMS replication task safely using resume-processing.",
+            title: "Lag & Throughput Report",
+            message: "Query Datadog for CDC replication lag (source and target latency) and throughput metrics over the last 15 minutes. Also check if any Datadog monitors are alerting. Summarize whether replication is keeping up or falling behind.",
+          },
+          {
+            title: "Set Up Lag Alert",
+            message: "Create a Datadog monitor that alerts when CDC replication lag exceeds 5 minutes (warning at 3 minutes). Name it 'DMS Sentinel — CDC Lag Alert' and include a message recommending the operator check DMS task status.",
+          },
+          {
+            title: "Restart & Verify",
+            message: "Restart the DMS replication task safely using resume-processing, then wait a moment and verify it's running: check the task status, confirm new Parquet files are landing in S3, and compare source vs target row counts to make sure data is flowing.",
+          },
+          {
+            title: "Instance Capacity Check",
+            message: "Check the DMS replication instance health — status, instance class, allocated storage, free storage, and engine version. Are there any recent events or warnings? Is the instance at risk of running out of storage?",
+          },
+          {
+            title: "Show Me the Data",
+            message: "List recent Parquet files in S3, then preview the schema and first 10 rows from the most recent file for each table (users, orders, transactions). I want to see what the replicated data actually looks like.",
           },
         ]}
       >
