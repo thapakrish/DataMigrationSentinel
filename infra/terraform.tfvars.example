@@ -1,0 +1,5 @@
+aws_region   = "us-west-2"
+project_name = "dms-sentinel"
+db_name      = "sentinel"
+db_username  = "sentinel_admin"
+db_password  = "CHANGE_ME_to_a_secure_password"

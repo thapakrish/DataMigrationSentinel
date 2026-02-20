@@ -7,19 +7,26 @@ This document outlines the step-by-step implementation plan for building **DMS S
 
 **Goal:** Provision the underlying data pipeline that the agent will monitor.
 *   **Networking:** Set up VPC, Subnets, and Security Groups.
-*   **Source:** Provision an Amazon Aurora PostgreSQL cluster with a sample schema (`users`, `orders`, `transactions`).
+*   **Source Database:** Provision an Amazon Aurora PostgreSQL cluster.
+    *   Enable logical replication (`rds.logical_replication = 1`) via a custom cluster parameter group (required for DMS CDC).
+*   **Seed Schema & Data:** Create a SQL seed script (`seed.sql`) that the agent will later protect:
+    *   `users` table — `id SERIAL PK, name VARCHAR(100) NOT NULL, email VARCHAR(255) NOT NULL, age INTEGER, created_at TIMESTAMP`
+    *   `orders` table — `id SERIAL PK, user_id INTEGER FK, amount DECIMAL(10,2) NOT NULL, discount DECIMAL(5,2) DEFAULT 0, status VARCHAR(20) DEFAULT 'pending', created_at TIMESTAMP`
+    *   `transactions` table — `id SERIAL PK, order_id INTEGER FK, payment_method VARCHAR(50), amount DECIMAL(10,2) NOT NULL, processed_at TIMESTAMP`
+    *   Insert ~100 sample rows per table so DMS has data to replicate on initial full load.
+    *   Run seed script against Aurora after cluster is available (via `null_resource` provisioner or manual step).
 *   **Target:** Provision an Amazon S3 Bucket to receive Parquet files.
 *   **Pipeline (AWS DMS):**
-    *   Create IAM roles for DMS (`dms-vpc-role`, `dms-cloudwatch-logs-role`, S3 access).
+    *   Create IAM roles for DMS (`dms-vpc-role`, `dms-cloudwatch-logs-role`, S3 access). Skip creation if roles already exist (assume pre-existing roles are valid). If DMS errors on role permissions, manually attach policies rather than Terraform-managing external role attachments.
     *   Provision a DMS Replication Instance.
-    *   Create Source (Aurora) and Target (S3) Endpoints.
-    *   Create a DMS Replication Task (CDC mode) with basic table mapping rules.
+    *   Create Source (Aurora) and Target (S3/Parquet) Endpoints.
+    *   Create a DMS Replication Task (full-load + CDC mode) with table mapping rules for `public` schema.
 
 ## Phase 2: Agent Development (Python + Strands + Bedrock)
 *Estimated Time: 2.0 Hours*
 
 **Goal:** Build the core reasoning engine using Strands Agents SDK and Amazon Bedrock (Claude).
-*   **Setup:** Initialize the Python project and install dependencies (`strands-sdk`, `boto3`, `datadog-api-client`, `ddtrace`).
+*   **Setup:** Initialize the Python project and install dependencies (`strands-agents`, `strands-agents-tools`, `boto3`, `datadog-api-client`, `ddtrace`).
 *   **Tool Creation:**
     *   `query_datadog`: Connect to Datadog MCP to fetch DMS CloudWatch metrics and task error logs.
     *   `get_dms_status`: Use `boto3` to get current task status and table statistics.
