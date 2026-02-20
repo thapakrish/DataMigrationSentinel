@@ -26,14 +26,17 @@ This document outlines the step-by-step implementation plan for building **DMS S
 *Estimated Time: 2.0 Hours*
 
 **Goal:** Build the core reasoning engine using Strands Agents SDK and Amazon Bedrock (Claude).
-*   **Setup:** Initialize the Python project and install dependencies (`strands-agents`, `strands-agents-tools`, `boto3`, `datadog-api-client`, `ddtrace`).
+*   **Setup:** Initialize the Python project and install dependencies (`strands-agents`, `strands-agents-tools`, `boto3`, `datadog-api-client`).
+*   **Datadog Integration — Architecture Decision:**
+    *   The autonomous monitoring loop uses the `datadog-api-client` SDK (with REST/urllib fallback) for programmatic metric/log queries. This is intentional: the agent's `monitor_once()` cycle needs structured, parseable responses on a timer — not interactive chat.
+    *   The Datadog **MCP server** is used in Phase 3 via CopilotKit, where a human operator can issue ad-hoc queries ("show me DMS latency for the last hour") through the chat UI. MCP is the right fit for interactive, human-in-the-loop exploration.
 *   **Tool Creation:**
-    *   `query_datadog`: Connect to Datadog MCP to fetch DMS CloudWatch metrics and task error logs.
+    *   `query_datadog_logs` / `query_datadog_metrics`: Fetch DMS logs and CDC metrics via `datadog-api-client` SDK (REST fallback for logs).
     *   `get_dms_status`: Use `boto3` to get current task status and table statistics.
     *   `modify_dms_mapping`: Use `boto3` to inject JSON transformation rules (e.g., type casting, column renaming) into the DMS task.
     *   `restart_dms_task`: Safely pause and resume the task to apply new configurations.
 *   **Agent Graph (Monitor → Diagnose → Remediate):**
-    *   **Monitor:** Periodically poll Datadog for anomalies or task failures.
+    *   **Monitor:** Periodically query Datadog logs/metrics and DMS status for anomalies or task failures.
     *   **Diagnose:** Pass logs and stats to Claude to determine the root cause (e.g., schema drift).
     *   **Remediate:** Decide on the fix (e.g., add a transformation rule) and execute it via the AWS tools.
 *   **Guardrails:** Implement logic to prevent infinite loops (max 3 retries) and ensure the agent only modifies DMS configs, never the source database.

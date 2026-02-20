@@ -1,10 +1,20 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "dms-sentinel"
 version = "0.1.0"
-description = "Add your description here"
+description = "AI agent that monitors and remediates AWS DMS CDC pipelines"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "boto3>=1.40.0",
+    "datadog-api-client>=2.46.0",
+    "python-dotenv>=1.1.1",
     "strands-agents-tools>=0.2.21",
     "strands-agents>=1.27.0",
 ]
+
+[project.scripts]
+dms-sentinel-agent = "dms_sentinel.main:main"
