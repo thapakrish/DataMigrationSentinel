@@ -63,7 +63,7 @@ resource "aws_dms_replication_task" "cdc" {
   source_endpoint_arn      = aws_dms_endpoint.source.endpoint_arn
   target_endpoint_arn      = aws_dms_endpoint.target.endpoint_arn
   migration_type           = "full-load-and-cdc"
-  start_replication_task   = false
+  start_replication_task   = true
 
   table_mappings = jsonencode({
     rules = [

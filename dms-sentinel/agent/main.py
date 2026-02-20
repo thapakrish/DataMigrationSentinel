@@ -2,7 +2,8 @@
 
 Serves the DMS Sentinel agent via AG-UI protocol for CopilotKit integration.
 Wraps our existing tools with config-aware wrappers so the LLM doesn't need
-to pass credentials or ARNs.
+to pass credentials or ARNs. Datadog observability is provided via the
+Datadog MCP server (search logs, query metrics, list monitors, etc.).
 """
 
 import json
@@ -17,8 +18,11 @@ from ag_ui_strands import (
     create_strands_app,
 )
 from dotenv import load_dotenv
+from mcp import StdioServerParameters
+from mcp.client.stdio import stdio_client
 from strands import Agent, tool
 from strands.models import BedrockModel
+from strands.tools.mcp import MCPClient
 
 # Load .env from project root (two levels up: agent/ -> dms-sentinel/ -> project root)
 _project_root = Path(__file__).resolve().parent.parent.parent
@@ -28,8 +32,6 @@ from dms_sentinel.config import Settings
 from dms_sentinel.tools import (
     get_dms_status,
     modify_dms_mapping,
-    query_datadog_logs,
-    query_datadog_metrics,
     restart_dms_task,
 )
 
@@ -45,6 +47,25 @@ _MAX_REMEDIATION_ATTEMPTS = settings.max_remediation_attempts
 # Accumulated UI state (module-level, single-user hackathon demo)
 _recent_actions: list[dict] = []
 _last_diagnosis: dict | None = None
+
+# ---------------------------------------------------------------------------
+# Datadog MCP — provides logs, metrics, monitors, incidents via MCP protocol
+# ---------------------------------------------------------------------------
+
+datadog_mcp = MCPClient(
+    lambda: stdio_client(
+        StdioServerParameters(
+            command="npx",
+            args=["-y", "@winor30/mcp-server-datadog"],
+            env={
+                "DATADOG_API_KEY": settings.datadog_api_key,
+                "DATADOG_APP_KEY": settings.datadog_app_key,
+                "DATADOG_SITE": settings.datadog_site,
+                "PATH": os.environ.get("PATH", ""),
+            },
+        )
+    )
+)
 
 
 def _check_remediation_budget() -> str | None:
@@ -74,40 +95,6 @@ def get_pipeline_status() -> str:
     return get_dms_status(
         region=settings.aws_region,
         replication_task_arn=settings.dms_replication_task_arn,
-    )
-
-
-@tool
-def check_logs(window_minutes: int = 10) -> str:
-    """Check recent Datadog logs for DMS-related anomalies, errors, and warnings.
-
-    Args:
-        window_minutes: How far back to look (default 10).
-    """
-    return query_datadog_logs(
-        datadog_site=settings.datadog_site,
-        datadog_api_key=settings.datadog_api_key,
-        datadog_app_key=settings.datadog_app_key,
-        logs_query=settings.datadog_logs_query,
-        window_minutes=window_minutes,
-        limit=settings.datadog_logs_limit,
-    )
-
-
-@tool
-def check_metrics(window_minutes: int = 15) -> str:
-    """Check Datadog metrics for DMS replication lag, CDC throughput, and
-    other performance indicators.
-
-    Args:
-        window_minutes: How far back to look (default 15).
-    """
-    return query_datadog_metrics(
-        datadog_site=settings.datadog_site,
-        datadog_api_key=settings.datadog_api_key,
-        datadog_app_key=settings.datadog_app_key,
-        metric_queries=list(settings.datadog_metrics_queries),
-        window_minutes=window_minutes,
     )
 
 
@@ -309,14 +296,22 @@ You are DMS Sentinel, an AI reliability engineer specialising in AWS DMS CDC
 pipelines that replicate from Aurora PostgreSQL to S3 (Parquet).
 
 Your tools:
+
+DMS Pipeline Tools (native):
 - get_pipeline_status — check DMS task state, stats, table statistics
-- check_logs — query Datadog for recent DMS log anomalies
-- check_metrics — query Datadog for replication lag and throughput metrics
 - update_table_mappings — modify DMS table mappings (stops task first)
 - restart_pipeline — safely restart the DMS replication task
 
+Datadog Observability Tools (via MCP):
+- get_logs — search Datadog logs for DMS errors and anomalies
+- query_metrics — query DMS replication lag, CDC throughput, error rates
+- get_monitors — check Datadog monitor statuses and alerts
+- list_incidents — check for active incidents
+
 Guidelines:
 - Always check pipeline status before recommending actions.
+- Use Datadog MCP tools (get_logs, query_metrics, get_monitors) to gather
+  observability data for diagnosis. Correlate DMS status with Datadog signals.
 - Prefer no action over risky changes when confidence is low.
 - Never perform destructive actions on the source database.
 - You have a hard limit of 3 remediation attempts (restart or mapping update).
@@ -329,9 +324,8 @@ strands_agent = Agent(
     model=model,
     system_prompt=SYSTEM_PROMPT,
     tools=[
+        datadog_mcp,
         get_pipeline_status,
-        check_logs,
-        check_metrics,
         update_table_mappings,
         restart_pipeline,
     ],
