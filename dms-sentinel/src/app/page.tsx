@@ -184,6 +184,10 @@ export default function DmsSentinelPage() {
             message: "What's the current pipeline status?",
           },
           {
+            title: "Diagnose & Fix",
+            message: "Diagnose the issue and fix it. Check the DMS task status, inspect replication instance health, search Datadog logs for errors, and correlate with metrics. Identify the root cause, then take the appropriate remediation action — restart the task, update table mappings, or escalate if the issue is beyond automated repair.",
+          },
+          {
             title: "Full Health Check",
             message: "Run a full health check: get DMS task status, verify S3 delivery, check replication instance health, compare source vs target row counts, and scan Datadog logs and metrics for anomalies. Give me a single summary with any issues found.",
           },

@@ -16,8 +16,10 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 from pathlib import Path
 
+import boto3
 import psycopg2
 from dotenv import load_dotenv
 
@@ -51,22 +53,50 @@ def scenario(name: str, description: str):
     return decorator
 
 
-@scenario("schema-drift", "Alter users.age from INTEGER to VARCHAR(50) — breaks DMS CDC type mapping")
+def _stop_dms_task():
+    """Stop the DMS replication task to simulate a pipeline failure."""
+    task_arn = os.environ["DMS_REPLICATION_TASK_ARN"]
+    region = os.getenv("AWS_REGION", "us-west-2")
+    client = boto3.client("dms", region_name=region)
+
+    status = client.describe_replication_tasks(
+        Filters=[{"Name": "replication-task-arn", "Values": [task_arn]}]
+    )["ReplicationTasks"][0]["Status"]
+
+    if status != "running":
+        print(f"  DMS task is already '{status}', skipping stop.")
+        return
+
+    print("  Stopping DMS task...")
+    client.stop_replication_task(ReplicationTaskArn=task_arn)
+    for _ in range(30):
+        time.sleep(2)
+        status = client.describe_replication_tasks(
+            Filters=[{"Name": "replication-task-arn", "Values": [task_arn]}]
+        )["ReplicationTasks"][0]["Status"]
+        if status == "stopped":
+            break
+    print(f"  DMS task status: {status}")
+
+
+@scenario("schema-drift", "Alter users.age INTEGER→VARCHAR(50) + stop DMS task")
 def chaos_schema_drift(conn):
     with conn.cursor() as cur:
         cur.execute("ALTER TABLE users ALTER COLUMN age TYPE VARCHAR(50)")
     conn.commit()
     print("Done: users.age changed from INTEGER to VARCHAR(50)")
-    print("DMS CDC will fail on type mismatch for the 'users' table.")
+    _stop_dms_task()
+    print("Pipeline is down. Agent should detect stopped task + schema mismatch.")
 
 
-@scenario("drop-column", "Drop orders.discount column — DMS can't find expected column")
+@scenario("drop-column", "Drop orders.discount column + stop DMS task")
 def chaos_drop_column(conn):
     with conn.cursor() as cur:
         cur.execute("ALTER TABLE orders DROP COLUMN IF EXISTS discount")
     conn.commit()
     print("Done: orders.discount column dropped")
-    print("DMS CDC will fail when it tries to replicate the missing column.")
+    _stop_dms_task()
+    print("Pipeline is down. Agent should detect stopped task + missing column.")
 
 
 @scenario("bad-data", "Insert rows with NULLs in NOT NULL fields and oversized strings")
@@ -88,7 +118,39 @@ def chaos_bad_data(conn):
     print("DMS CDC may fail on data validation or LOB size limits.")
 
 
-@scenario("reset", "Restore original schema and data by re-running seed.sql")
+def _start_dms_task():
+    """Restart the DMS replication task with reload-target."""
+    task_arn = os.environ["DMS_REPLICATION_TASK_ARN"]
+    region = os.getenv("AWS_REGION", "us-west-2")
+    client = boto3.client("dms", region_name=region)
+
+    status = client.describe_replication_tasks(
+        Filters=[{"Name": "replication-task-arn", "Values": [task_arn]}]
+    )["ReplicationTasks"][0]["Status"]
+
+    if status == "running":
+        print("  DMS task is already running.")
+        return
+
+    if status != "stopped":
+        print(f"  DMS task is '{status}', waiting for stopped...")
+        for _ in range(30):
+            time.sleep(2)
+            status = client.describe_replication_tasks(
+                Filters=[{"Name": "replication-task-arn", "Values": [task_arn]}]
+            )["ReplicationTasks"][0]["Status"]
+            if status == "stopped":
+                break
+
+    print("  Starting DMS task (reload-target)...")
+    client.start_replication_task(
+        ReplicationTaskArn=task_arn,
+        StartReplicationTaskType="reload-target",
+    )
+    print("  DMS task starting.")
+
+
+@scenario("reset", "Restore original schema/data and restart DMS task")
 def chaos_reset(conn):
     if not SEED_SQL.exists():
         print(f"Error: seed.sql not found at {SEED_SQL}", file=sys.stderr)
@@ -96,13 +158,13 @@ def chaos_reset(conn):
 
     sql = SEED_SQL.read_text()
     with conn.cursor() as cur:
-        # Drop and recreate tables to fully reset schema changes
         cur.execute("DROP TABLE IF EXISTS transactions CASCADE")
         cur.execute("DROP TABLE IF EXISTS orders CASCADE")
         cur.execute("DROP TABLE IF EXISTS users CASCADE")
         cur.execute(sql)
     conn.commit()
     print("Done: schema and data restored to clean state")
+    _start_dms_task()
 
 
 # ---------------------------------------------------------------------------
